@@ -47,7 +47,17 @@
   var CHECK = ' <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#2dd4bf" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M20 6 9 17l-5-5"/></svg>';
 
   function isStandalone() {
-    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    /* only a real installed launch counts; anything unexpected means "show the card" */
+    try {
+      if (location.search.indexOf('install=1') > -1) return false;
+      if (navigator.standalone === true) return true;
+      if (!window.matchMedia) return false;
+      if (matchMedia('(display-mode: standalone)').matches) return true;
+      if (matchMedia('(display-mode: fullscreen)').matches) return true;
+      return false;
+    } catch (e) {
+      return false;
+    }
   }
   function setAppMsg(t) {
     appMsg = t || '';
@@ -372,7 +382,7 @@
 
   function vUnits(lang) {
     var L = D.langs[lang];
-    if (!L) { location.hash = '#learn'; return; }
+    if (!L) { navigate('#learn'); return; }
     var h = '<h1 class="title">' + esc(L.name) + '</h1>' +
       '<p class="sub">' + langSeen(lang) + ' من ' + langTotal(lang) + ' جملة اتعلمتها.</p>';
     L.units.forEach(function (u, i) {
@@ -397,7 +407,7 @@
   }
   function startLesson(unitId, startIdx) {
     var f = findUnit(unitId);
-    if (!f) { location.hash = '#learn'; return; }
+    if (!f) { navigate('#learn'); return; }
     var idx = 0;
     if (typeof startIdx === 'number') idx = startIdx;
     else {
@@ -523,7 +533,7 @@
 
   function startQuiz(unitId) {
     var f = findUnit(unitId);
-    if (!f) { location.hash = '#learn'; return; }
+    if (!f) { navigate('#learn'); return; }
     var clean = f.unit.items.filter(function (it) { return it.t.indexOf('…') === -1; });
     var pool = shuffle((clean.length >= 3 ? clean : f.unit.items).slice()).slice(0, Math.min(5, f.unit.items.length));
     var qs = pool.map(function (it) {
@@ -644,6 +654,47 @@
     setTab('me');
   }
 
+  /* ---------------- history-aware navigation ----------------
+     Root (#home) at depth 0, one tab entry at depth 1 (replaced on tab switch),
+     drill-downs (units / lesson / quiz / sources) pushed above that. */
+  var pendingGo = null;
+  function routeOf(hash) {
+    var h = (hash || '#home').replace(/^#/, '');
+    return h.split('/')[0] || 'home';
+  }
+  function isTabRoute(r) { return r === 'learn' || r === 'review' || r === 'me'; }
+  function curDepth() { return (history.state && typeof history.state.d === 'number') ? history.state.d : 0; }
+  function hPush(hash) { history.pushState({ d: curDepth() + 1 }, '', hash); route(); }
+  function hReplace(hash) { history.replaceState({ d: curDepth() }, '', hash); route(); }
+  function collapseTo(depth, hashAfter) {
+    var d = curDepth();
+    if (d === depth) { if (hashAfter) hReplace(hashAfter); else route(); return; }
+    pendingGo = { d: depth, hash: hashAfter || null };
+    history.go(depth - d);
+  }
+  function navigate(hash) {
+    var from = routeOf(location.hash), to = routeOf(hash);
+    if (hash === (location.hash || '#home')) { route(); return; }
+    if (to === 'home') {
+      if (curDepth() > 0) collapseTo(0, null); else hReplace('#home');
+      return;
+    }
+    if (isTabRoute(to)) {
+      if (from === 'home') { hPush(hash); return; }
+      collapseTo(1, hash);
+      return;
+    }
+    /* a lesson or a quiz is the leaf of the tab: opening it from the unit list
+       replaces the list in history, so back lands on the tab, not the list */
+    if ((to === 'lesson' || to === 'quiz') && from === 'units') { hReplace(hash); return; }
+    hPush(hash);
+  }
+  function goUp(hash) { hReplace(hash); }
+  function goBack() {
+    if (curDepth() > 0) { history.back(); return; }
+    hReplace('#home');
+  }
+
   /* ---------------- router ---------------- */
   function route() {
     var h = (location.hash || '#home').replace(/^#/, '');
@@ -670,16 +721,16 @@
     if (act === 'play') { play(el.getAttribute('data-src')); return; }
 
     if (act === 'start') {
-      if (dueList().length) location.hash = '#review';
+      if (dueList().length) navigate('#review');
       else {
         var lang = newLeft('so') > 0 ? 'so' : (newLeft('es') > 0 ? 'es' : 'so');
-        location.hash = '#lesson/' + nextUnit(lang).id;
+        navigate('#lesson/' + nextUnit(lang).id);
       }
       return;
     }
     if (act === 'resume') {
       var c = BY_ID[S.cur.id];
-      if (c) location.hash = '#lesson/' + c.unitId; else vHome();
+      if (c) navigate('#lesson/' + c.unitId); else navigate('#home');
       return;
     }
     if (act === 'next') {
@@ -688,11 +739,11 @@
       vLesson(lesson.unit.id);
       return;
     }
-    if (act === 'quiz') { var lid = lesson.unit.id; location.hash = '#quiz/' + lid; return; }
+    if (act === 'quiz') { var lid = lesson.unit.id; navigate('#quiz/' + lid); return; }
     if (act === 'back-units') {
       var bl = (lesson && lesson.lang) || (quiz && quiz.lang) || 'so';
       lesson = null; quiz = null;
-      location.hash = '#units/' + bl; return;
+      goUp('#units/' + bl); return;
     }
     if (act === 'retry-quiz') { var qu = quiz.unit.id; quiz = null; vQuiz(qu); return; }
 
@@ -707,7 +758,7 @@
       return;
     }
     if (act === 'free') { queue = buildQueue(true); return vReview(); }
-    if (act === 'go-learn') { location.hash = '#learn'; return; }
+    if (act === 'go-learn') { navigate('#learn'); return; }
 
     if (act === 'pick') {
       var q = quiz.qs[quiz.i];
@@ -720,7 +771,7 @@
     if (act === 'qnext') { quiz.i++; vQuiz(quiz.unit.id); return; }
 
     if (act === 'dl-audio') { downloadAudio(); return; }
-    if (act === 'sources') { location.hash = '#sources'; return; }
+    if (act === 'sources') { navigate('#sources'); return; }
     if (act === 'install') {
       if (isStandalone()) { refreshAppSection(); refreshHomeInstall(); return; }
       if (!installEvt) { showInstallSteps(); return; }
@@ -760,7 +811,7 @@
       }
       return;
     }
-    if (act === 'back') { location.hash = '#me'; return; }
+    if (act === 'back') { goBack(); return; }
   });
 
   /* ---------------- offline audio ---------------- */
@@ -827,7 +878,25 @@
   }
 
   /* ---------------- boot ---------------- */
-  window.addEventListener('hashchange', route);
+  window.addEventListener('popstate', function () {
+    if (pendingGo && curDepth() === pendingGo.d) {
+      var target = pendingGo.hash;
+      pendingGo = null;
+      if (target) history.replaceState({ d: curDepth() }, '', target);
+      route();
+      return;
+    }
+    pendingGo = null;
+    route();
+  });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    if (!a) return;
+    var href = a.getAttribute('href');
+    if (!href || href.charAt(0) !== '#') return;
+    e.preventDefault();
+    navigate(href);
+  });
   /* check for a new version on every start, without waiting for the button */
   if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) {
     var hadController = !!navigator.serviceWorker.controller;
@@ -855,6 +924,13 @@
     refreshAppSection();
     refreshHomeInstall();
   });
+  (function seedHistory() {
+    var h = location.hash || '#home';
+    try {
+      if (routeOf(h) === 'home') { history.replaceState({ d: 0 }, '', h); }
+      else { history.replaceState({ d: 0 }, '', '#home'); history.pushState({ d: 1 }, '', h); }
+    } catch (e) {}
+  })();
   try {
     if (localStorage.getItem('lisan.updated') === '1') {
       localStorage.removeItem('lisan.updated');

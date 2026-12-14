@@ -1,5 +1,5 @@
 /* Hamsa service worker — network-first shell, cache-first audio. */
-const V = 'hamsa-v11';
+const V = 'hamsa-v12';
 const AUDIO_CACHE = 'hamsa-audio';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const SHELL_FILES = new Set(['index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']);
