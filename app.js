@@ -19,7 +19,24 @@
     return { p: p, daily: daily, streak: streak, cur: s.cur || null };
   }
   var S = load();
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  var storageOk = true;
+  var storageWarned = false;
+  (function probe() {
+    try { localStorage.setItem('lisan.probe', '1'); localStorage.removeItem('lisan.probe'); storageOk = true; }
+    catch (e) { storageOk = false; }
+  })();
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(S));
+      storageOk = true;
+    } catch (e) {
+      storageOk = false;
+      if (!storageWarned) {
+        storageWarned = true;
+        toast('التقدم مش بيتحفظ: المتصفح رافض يخزّن.');
+      }
+    }
+  }
 
   /* ---------------- index ---------------- */
   var ALL = [], BY_ID = {}, LANGS = [];
@@ -214,6 +231,9 @@
       AU.currentTime = 0;
       var pr = AU.play();
       if (pr && pr.catch) pr.catch(function () { toast('الصوت مش راضي يشتغل'); });
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        fetch(src).catch(function () {});
+      }
     } catch (e) { toast('الصوت مش راضي يشتغل'); }
   }
 
@@ -233,6 +253,13 @@
   function langName(lang) { return D.langs[lang].name; }
 
   /* ---------------- SRS ---------------- */
+  function touchStreak() {
+    var t = todayNum();
+    if (S.streak.last !== t) {
+      S.streak.n = (S.streak.last === t - 1) ? S.streak.n + 1 : 1;
+      S.streak.last = t;
+    }
+  }
   function markSeen(p) {
     var rec = S.p[p.id];
     var t = todayNum();
@@ -240,10 +267,7 @@
       S.p[p.id] = { b: 0, d: t + 1, s: 1, l: t };
       if (S.daily.day !== t) S.daily = { day: t, n: { so: 0, es: 0 } };
       S.daily.n[p.lang] = (S.daily.n[p.lang] || 0) + 1;
-      if (S.streak.last !== t) {
-        S.streak.n = (S.streak.last === t - 1) ? S.streak.n + 1 : 1;
-        S.streak.last = t;
-      }
+      touchStreak();
       save();
     } else { rec.s = (rec.s || 0) + 1; rec.l = t; save(); }
   }
@@ -253,7 +277,9 @@
     if (good) { rec.b = Math.min((rec.b || 0) + 1, STEPS.length - 1); rec.d = t + STEPS[rec.b]; }
     else { rec.b = 0; rec.d = t; }
     rec.l = t; rec.s = (rec.s || 0) + 1;
-    S.p[p.id] = rec; save();
+    S.p[p.id] = rec;
+    touchStreak();
+    save();
   }
 
   function nextUnit(lang) {
@@ -374,12 +400,18 @@
     if (!f) { location.hash = '#learn'; return; }
     var idx = 0;
     if (typeof startIdx === 'number') idx = startIdx;
-    else { for (var i = 0; i < f.unit.items.length; i++) { if (!S.p[f.unit.items[i].id]) { idx = i; break; } } }
+    else {
+      var at = -1;
+      var curId = S.cur && S.cur.id;
+      if (curId) { for (var i = 0; i < f.unit.items.length; i++) { if (f.unit.items[i].id === curId) { at = i; break; } } }
+      if (at >= 0) idx = at;
+      else { for (var j = 0; j < f.unit.items.length; j++) { if (!S.p[f.unit.items[j].id]) { idx = j; break; } } }
+    }
     lesson = { lang: f.lang, unit: f.unit, idx: idx };
   }
 
   function vLesson(unitId) {
-    if (!lesson || lesson.unit.id !== unitId) startLesson(unitId, 0);
+    if (!lesson || lesson.unit.id !== unitId) startLesson(unitId);
     if (lesson.idx >= lesson.unit.items.length) return vLessonEnd();
     var it = lesson.unit.items[lesson.idx];
     var p = BY_ID[it.id];
@@ -495,8 +527,15 @@
     var clean = f.unit.items.filter(function (it) { return it.t.indexOf('…') === -1; });
     var pool = shuffle((clean.length >= 3 ? clean : f.unit.items).slice()).slice(0, Math.min(5, f.unit.items.length));
     var qs = pool.map(function (it) {
-      var others = shuffle(ALL.filter(function (p) { return p.lang === f.lang && p.id !== it.id; }).slice()).slice(0, 3);
-      var opts = shuffle([it.ar].concat(others.map(function (o) { return o.ar; })));
+      var others = shuffle(ALL.filter(function (p) {
+        return p.lang === f.lang && p.id !== it.id && p.ar && p.ar !== it.ar;
+      }).slice());
+      var used = {}; used[it.ar] = 1;
+      var picks = [];
+      for (var k = 0; k < others.length && picks.length < 3; k++) {
+        if (!used[others[k].ar]) { used[others[k].ar] = 1; picks.push(others[k].ar); }
+      }
+      var opts = shuffle([it.ar].concat(picks));
       return { id: it.id, prompt: it.t, a: it.a, opts: opts, right: opts.indexOf(it.ar), picked: -1 };
     });
     quiz = { lang: f.lang, unit: f.unit, qs: qs, i: 0, score: 0 };
@@ -542,7 +581,10 @@
   function vMe() {
     var learned = ALL.filter(function (p) { return S.p[p.id]; }).length;
     var due = dueList().length;
-    var h = '<h1 class="title">تقدّمي</h1><p class="sub">كل حاجة محفوظة على تليفونك، حتى لو قفلت التطبيق.</p>' +
+    var sub = storageOk
+      ? 'كل حاجة محفوظة على تليفونك، حتى لو قفلت التطبيق.'
+      : 'المتصفح رافض يخزّن التقدم (مساحة مقفولة أو الذاكرة مليانة). التطبيق شغّال، بس اللي هتعمله هيضيع لو قفلته.';
+    var h = '<h1 class="title">تقدّمي</h1><p class="sub">' + sub + '</p>' +
       '<div class="stats">' +
       '<div class="stat"><b>' + learned + '</b><span>جملة اتعلمتها</span></div>' +
       '<div class="stat"><b>' + (S.streak.n || 0) + '</b><span>يوم ورا يوم</span></div>' +
@@ -557,12 +599,10 @@
         '<div class="bar ' + lang + '" style="margin-top:0"><i style="width:' + pct(seen, tot) + '%"></i></div></div>';
     });
 
-    var audioTotal = ALL.filter(function (p) { return p.a; }).length;
-    var cached = Number(localStorage.getItem('lisan.audio') || 0);
     h += '<div class="card flat"><h2>الصوت من غير نت</h2>' +
-      '<p>حمّل كل الأصوات مرة واحدة، والتطبيق يشتغل أوفلاين بالكامل.</p>' +
-      '<button class="btn mt" id="dlAudio" data-act="dl-audio">' + (cached >= audioTotal ? 'الأصوات كلها محمّلة' : 'حمّل الأصوات (' + audioTotal + ')') + '</button>' +
-      '<div class="note mt" id="dlNote">' + (cached ? cached + ' ملف محمّل' : 'لسه ما نزّلتش حاجة') + '</div>' +
+      '<p>أي جملة بتسمعها بتتخزن على تليفونك لوحدها. وتقدر تنزّل الباقي مرة واحدة عشان كله يشتغل من غير نت.</p>' +
+      '<button class="btn mt" id="dlAudio" data-act="dl-audio">حمّل باقي الأصوات (' + audioTotal() + ')</button>' +
+      '<div class="note mt" id="dlNote">بنجهّز العدد…</div>' +
       '</div>';
 
     h += appSectionHTML();
@@ -571,16 +611,21 @@
       '<p>الصوت البشري من Lingua Libre على Wikimedia Commons (CC0 و CC BY و CC BY-SA). الصوت المولّد جاي من نسخة كلّمني، متولّد بـ Microsoft Edge TTS. النصوص من نسخة كلّمني.</p>' +
       '<button class="btn ghost small mt" data-act="sources">التفاصيل كاملة</button></div>';
 
+    if (!storageOk) {
+      h += '<div class="card flat warn"><b>التقدم مش بيتحفظ على الجهاز ده</b>' +
+        '<p>المتصفح بيرفض التخزين، أو الذاكرة مليانة. كل حاجة تانية شغالة، بس التقدم هيضيع أول ما تقفل التطبيق. جرّب تفتح الموقع من غير وضع التصفح المتخفي، أو فضّي مساحة على التليفون.</p></div>';
+    }
     h += '<button class="btn ghost" data-act="reset">امسح التقدم وابدأ من الأول</button>';
     view.innerHTML = h;
     setTab('me');
+    refreshAudioNote();
   }
 
   function vSources() {
     var h = '<h1 class="title">المصادر والتراخيص</h1>' +
       '<div class="card flat src">' +
       '<h3>تسجيلات بشرية</h3>' +
-      '<p>من مشروع Lingua Libre على Wikimedia Commons: 100 ملف بتغطي 135 جملة. منها 36 ملف CC0 (ملكية عامة)، و46 ملف CC BY-SA 4.0، و2 ملف CC BY 4.0. الـ48 دول لازم يتذكر صاحب التسجيل، والأسماء كلها تحت. وكمان 16 ملف صومالي الترخيص مش مسجل عندنا (راجعنا منهم اتنين على Commons وطلعوا CC0، والباقي محتاج مراجعة).</p>' +
+      '<p>من مشروع Lingua Libre على Wikimedia Commons: 100 ملف، ملف لكل جملة. منها 36 ملف CC0 (ملكية عامة)، و46 ملف CC BY-SA 4.0، و2 ملف CC BY 4.0. الـ48 دول لازم يتذكر صاحب التسجيل، والأسماء كلها تحت. وكمان 16 ملف صومالي الترخيص مش مسجل عندنا (راجعنا منهم اتنين على Commons وطلعوا CC0، والباقي محتاج مراجعة).</p>' +
       '<p class="note">التسجيلات دي كلمة كلمة في الغالب، فبعض الجمل الطويلة بيشتغل معاها تسجيل الكلمة الأساسية بس، ومكتوب جنبها «تسجيل بشري للكلمة».</p>' +
       '<details class="credits"><summary>أسماء أصحاب التسجيلات (' + CREDITS.length + ')</summary><ul>' +
       CREDITS.map(function (c) {
@@ -719,41 +764,72 @@
   });
 
   /* ---------------- offline audio ---------------- */
+  function audioTotal() { return ALL.filter(function (p) { return p.a; }).length; }
+  function audioCachedCount() {
+    if (!('caches' in window)) return Promise.resolve(null);
+    return caches.open('hamsa-audio').then(function (c) { return c.keys(); }).then(function (keys) {
+      return keys.filter(function (r) { return r.url.indexOf('/audio/') !== -1; }).length;
+    }).catch(function () { return null; });
+  }
+  function refreshAudioNote() {
+    audioCachedCount().then(function (n) {
+      var note = document.getElementById('dlNote');
+      var btn = document.getElementById('dlAudio');
+      var total = audioTotal();
+      if (n === null) {
+        if (note) note.textContent = 'المتصفح مش بيقولنا عدد الملفات المتخزنة، بس اللي بتسمعه بيتخزن.';
+        return;
+      }
+      if (note) note.textContent = 'متخزن على الجهاز: ' + n + ' من ' + total;
+      if (btn) btn.textContent = (n >= total) ? 'الأصوات كلها محمّلة' : 'حمّل باقي الأصوات (' + (total - n) + ')';
+    });
+  }
   function downloadAudio() {
     var urls = [], seen = {};
     ALL.forEach(function (p) { if (p.a && !seen[p.a]) { seen[p.a] = 1; urls.push(p.a); } });
     var note = document.getElementById('dlNote');
     var btn = document.getElementById('dlAudio');
     if (btn) btn.disabled = true;
-    var done = 0, total = urls.length;
+    var done = 0, failed = 0, total = urls.length;
+    var viaSW = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
     function tick() {
-      if (note) note.textContent = 'نزّلت ' + done + ' من ' + total;
-      if (done >= total) {
-        localStorage.setItem('lisan.audio', String(total));
-        if (btn) { btn.disabled = false; btn.textContent = 'الأصوات كلها محمّلة'; }
-        toast('كل الأصوات بقت على تليفونك');
+      if (note) note.textContent = 'اتحمّل ' + done + ' من ' + total + (failed ? ' · فشل ' + failed : '');
+      if (done + failed < total) return;
+      try { localStorage.setItem('lisan.audio', String(done)); } catch (e) {}
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = (failed === 0) ? 'الأصوات كلها محمّلة' : 'كمّل التنزيل (' + failed + ' فاضل)';
       }
+      if (failed) toast('اتحمّل ' + done + ' من ' + total + '، و' + failed + ' فشلوا. جرّب تاني.');
+      else toast('كل الأصوات بقت على تليفونك');
+      if (viaSW) refreshAudioNote();
     }
     if (navigator.serviceWorker && navigator.serviceWorker.controller) {
       var sw = navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('message', function onMsg(ev) {
         if (ev.data && ev.data.type === 'precache') {
-          done = ev.data.done; total = ev.data.total; tick();
-          if (done >= total) navigator.serviceWorker.removeEventListener('message', onMsg);
+          done = ev.data.done || 0;
+          failed = ev.data.failed || 0;
+          total = ev.data.total || total;
+          tick();
+          if (done + failed >= total) navigator.serviceWorker.removeEventListener('message', onMsg);
         }
       });
       sw.postMessage({ type: 'precache', urls: urls });
       return;
     }
     urls.forEach(function (u) {
-      fetch(u).then(function () { done++; tick(); }).catch(function () { done++; tick(); });
+      fetch(u).then(function (r) {
+        if (r && r.ok) done++; else failed++;
+        tick();
+      }).catch(function () { failed++; tick(); });
     });
   }
 
   /* ---------------- boot ---------------- */
   window.addEventListener('hashchange', route);
   /* check for a new version on every start, without waiting for the button */
-  if ('serviceWorker' in navigator) {
+  if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) {
     var hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!hadController) { hadController = true; return; }

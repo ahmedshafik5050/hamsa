@@ -1,5 +1,5 @@
 /* Hamsa service worker — network-first shell, cache-first audio. */
-const V = 'hamsa-v8';
+const V = 'hamsa-v9';
 const AUDIO_CACHE = 'hamsa-audio';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const SHELL_FILES = new Set(['index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']);
@@ -30,7 +30,8 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
       .then(async (ks) => {
-        const old = ks.filter((k) => k !== V && k !== AUDIO_CACHE);
+        const mine = ks.filter((k) => k === V || k === AUDIO_CACHE || k.indexOf('hamsa-') === 0 || k.indexOf('lisan-') === 0);
+        const old = mine.filter((k) => k !== V && k !== AUDIO_CACHE);
         await migrateAudio(old);
         await Promise.all(old.map((k) => caches.delete(k)));
       })
@@ -97,16 +98,17 @@ self.addEventListener('message', (e) => {
   if (data.type !== 'precache') return;
   const urls = data.urls || [];
   const client = e.source;
-  let done = 0;
+  let done = 0, failed = 0;
   caches.open(AUDIO_CACHE).then(async (c) => {
     for (const u of urls) {
+      let ok = false;
       try {
         const r = await fetch(u, { cache: 'no-cache' });
-        if (r && r.ok) await c.put(u, r);
-      } catch (err) {}
-      done++;
-      if (client && (done % 5 === 0 || done === urls.length)) {
-        client.postMessage({ type: 'precache', done: done, total: urls.length });
+        if (r && r.ok) { await c.put(u, r); ok = true; }
+      } catch (err) { ok = false; }
+      if (ok) done++; else failed++;
+      if (client && ((done + failed) % 5 === 0 || (done + failed) === urls.length)) {
+        client.postMessage({ type: 'precache', done: done, failed: failed, total: urls.length });
       }
     }
   });

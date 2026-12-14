@@ -286,3 +286,8 @@ details.credits li span{color:#8b98a8;font-size:12px}
 .install-card .btn{flex:0 0 auto;width:auto;padding:11px 16px;font-size:14px;margin:0}
 .overlay .modal ol.steps{text-align:start;margin:4px 18px 14px 0}
 .overlay .modal .steps li{margin:0 0 6px}
+
+/* storage warning card */
+.card.warn{border-color:#7a5a1e;background:#1b1608}
+.card.warn b{color:#f0c060;font-size:15px}
+.card.warn p{color:#d8c9a8;font-size:13.5px;line-height:1.8;margin:6px 0 0}
