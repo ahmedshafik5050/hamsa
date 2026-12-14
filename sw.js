@@ -1,4 +1,4 @@
-const V = 'lisan-v1';
+const V = 'hamsa-v1';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
