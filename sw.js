@@ -1,4 +1,4 @@
-const V = 'hamsa-v2';
+const V = 'hamsa-v3';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

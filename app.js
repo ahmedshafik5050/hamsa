@@ -56,6 +56,18 @@
       '</div><div class="note mt" id="appNote">' + appMsg + '</div></div>';
     return h;
   }
+  function homeInstallHTML() {
+    if (isStandalone() || !installEvt) return '';
+    return '<div class="card flat install-card"><div class="ic-row">' +
+      '<div class="ic-txt"><b>ثبّت «همسة» على الشاشة الرئيسية</b>' +
+      '<span>هتفتح زي أي تطبيق، من غير شريط العنوان، ومن غير نت.</span></div>' +
+      '<button class="btn" data-act="install">ثبّت</button>' +
+      '</div></div>';
+  }
+  function refreshHomeInstall() {
+    var slot = document.getElementById('homeInstallSlot');
+    if (slot) slot.innerHTML = homeInstallHTML();
+  }
   function refreshAppSection() {
     var old = document.getElementById('appCard');
     if (!old) return;
@@ -284,6 +296,7 @@
       '<div class="meta">اتعلمت النهاردة ' + learnedToday + ' · فاضل ' + newLeftAll + ' جملة جديدة</div>' +
       '<button class="btn primary" data-act="start">' + (due > 0 ? 'ابدأ المراجعة' : 'ابدأ درس جديد') + '</button>' +
       '</div>';
+    h += '<div id="homeInstallSlot">' + homeInstallHTML() + '</div>';
 
     h += '<div class="sec-h">اللغات</div>';
     LANGS.forEach(function (lang) {
@@ -665,9 +678,11 @@
         if (res && res.outcome === 'accepted') { setAppMsg(''); showInstalledCard(); }
         else setAppMsg('التثبيت ما اتعملش. تقدر تجربه تاني من قايمة المتصفح.');
         refreshAppSection();
+        refreshHomeInstall();
       }).catch(function () {
         installEvt = null;
         refreshAppSection();
+        refreshHomeInstall();
       });
       return;
     }
@@ -727,11 +742,13 @@
     e.preventDefault();
     installEvt = e;
     refreshAppSection();
+    refreshHomeInstall();
   });
   window.addEventListener('appinstalled', function () {
     installEvt = null;
     showInstalledCard();
     refreshAppSection();
+    refreshHomeInstall();
   });
   try {
     if (localStorage.getItem('lisan.updated') === '1') {
