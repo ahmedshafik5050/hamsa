@@ -7,8 +7,8 @@
 | المجموعة | ملفات | جمل | المصدر | الترخيص |
 |---|---|---|---|---|
 | تسجيلات بشرية | 100 | 135 | مشروع Lingua Libre على Wikimedia Commons | 36 ملف CC0 · 46 ملف CC BY-SA 4.0 · 2 ملف CC BY 4.0 · 16 ملف الترخيص مش مسجّل (اتأكدت 2 منهم على Commons: CC0) |
-| صوت مولّد | 432 | 432 | نسخة كلّمني (Kallemni، مبنية على Freebuff) | مفيش ترخيص مفتوح. كلّمني نفسها بتقول إن كل أصواتها مولّدة بـ Microsoft Edge TTS و«استخدام الأصوات يتبع شروط خدمة Microsoft Edge» |
-| **الإجمالي** | **532** | **567** | | |
+| صوت مولّد | 436 | 436 | نسخة كلّمني (Kallemni، مبنية على Freebuff) | مفيش ترخيص مفتوح. كلّمني نفسها بتقول إن كل أصواتها مولّدة بـ Microsoft Edge TTS و«استخدام الأصوات يتبع شروط خدمة Microsoft Edge» |
+| **الإجمالي** | **536** | **571** | | |
 
 التسجيلات البشرية اتحوّلت من WAV إلى mp3 (32 kbps، أحادي، 22.05 kHz). التحويل ده «تعديل» بمعنى الترخيص، فالملفات المحوّلة بتفضل تحت نفس ترخيص الأصل (CC BY-SA 4.0 لملفات الـ share-alike).
 
@@ -129,7 +129,7 @@
 | `audio/h/subax.mp3` | Subax wanaagsan | Jelle-ali | not recorded | `Jelle-ali-Subax wanaagsan!..wav` |
 | `audio/h/walaal.mp3` | Walaal | Hussein Bashir | not recorded | `Hussein Bashir-Walaal.wav` |
 
-## الصوت المولّد — 432 ملف
+## الصوت المولّد — 436 ملف
 
 - المصدر: مجلدات الأصوات في كلّمني (https://kallemni-c3cyb2.freebuff.site)، `audio/es/*.mp3` و`audio/so/*.mp3`، ملف لكل جملة.
 - كلّمني بتقول في صفحة المصادر بتاعتها إن كل مقاطعها مولّدة آليًا بـ Microsoft Edge TTS (حزمة msedge-tts)، وإن الاستخدام يتبع شروط خدمة Microsoft Edge. مفيش ترخيص مفتوح معلن، ومفيش إشارة لصوت أي متحدث حقيقي.
