@@ -738,6 +738,21 @@
 
   /* ---------------- boot ---------------- */
   window.addEventListener('hashchange', route);
+  /* check for a new version on every start, without waiting for the button */
+  if ('serviceWorker' in navigator) {
+    var hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController) { hadController = true; return; }
+      try { localStorage.setItem('lisan.updated', '1'); } catch (e) {}
+    });
+    setTimeout(function () {
+      navigator.serviceWorker.getRegistration().then(function (reg) {
+        if (!reg) return;
+        reg.update().catch(function () {});
+        if (reg.waiting) { try { reg.waiting.postMessage({ type: 'skip-waiting' }); } catch (e) {} }
+      }).catch(function () {});
+    }, 2500);
+  }
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     installEvt = e;

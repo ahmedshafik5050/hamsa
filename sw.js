@@ -1,17 +1,83 @@
-const V = 'hamsa-v3';
+/* Hamsa service worker — network-first shell, cache-first audio. */
+const V = 'hamsa-v5';
+const AUDIO_CACHE = 'hamsa-audio';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const SHELL_FILES = new Set(['index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']);
+const NET_TIMEOUT = 3000;
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
+async function migrateAudio(oldNames) {
+  /* carry audio the user already downloaded into the audio cache before old caches go */
+  try {
+    const dest = await caches.open(AUDIO_CACHE);
+    const have = new Set((await dest.keys()).map((r) => r.url));
+    for (const name of oldNames) {
+      const c = await caches.open(name);
+      const reqs = await c.keys();
+      for (const r of reqs) {
+        if (r.url.indexOf('/audio/') === -1 || have.has(r.url)) continue;
+        const res = await c.match(r);
+        if (res) { await dest.put(r, res); have.add(r.url); }
+      }
+    }
+  } catch (err) {}
+}
+
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k))))
+      .then(async (ks) => {
+        const old = ks.filter((k) => k !== V && k !== AUDIO_CACHE);
+        await migrateAudio(old);
+        await Promise.all(old.map((k) => caches.delete(k)));
+      })
       .then(() => self.clients.claim())
   );
 });
+
+function isAudio(url) { return url.pathname.indexOf('/audio/') !== -1; }
+function isShell(url) {
+  if (url.pathname.endsWith('/')) return true;
+  return SHELL_FILES.has(url.pathname.split('/').pop());
+}
+
+function timedFetch(req, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(req, { signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+
+async function networkFirst(req, cacheKey) {
+  const cache = await caches.open(V);
+  try {
+    const res = await timedFetch(req, NET_TIMEOUT);
+    if (res && res.ok) {
+      cache.put(cacheKey || req, res.clone()).catch(() => {});
+      return res;
+    }
+    throw new Error('bad-status-' + (res && res.status));
+  } catch (err) {
+    const hit = await cache.match(cacheKey || req, { ignoreSearch: true });
+    if (hit) return hit;
+    if (req.mode === 'navigate') {
+      const shell = await cache.match('index.html');
+      if (shell) return shell;
+    }
+    return new Response('', { status: 504, statusText: 'offline' });
+  }
+}
+
+async function cacheFirst(req) {
+  const cache = await caches.open(AUDIO_CACHE);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+  return res;
+}
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -19,20 +85,10 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  e.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(V).then((c) => c.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match('index.html'));
-    })
-  );
+  if (isAudio(url)) { e.respondWith(cacheFirst(req)); return; }
+  if (req.mode === 'navigate') { e.respondWith(networkFirst(req, 'index.html')); return; }
+  if (isShell(url)) { e.respondWith(networkFirst(req)); return; }
+  e.respondWith(networkFirst(req));
 });
 
 self.addEventListener('message', (e) => {
@@ -42,7 +98,7 @@ self.addEventListener('message', (e) => {
   const urls = data.urls || [];
   const client = e.source;
   let done = 0;
-  caches.open(V).then(async (c) => {
+  caches.open(AUDIO_CACHE).then(async (c) => {
     for (const u of urls) {
       try {
         const r = await fetch(u, { cache: 'no-cache' });
