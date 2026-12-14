@@ -428,8 +428,11 @@
     var dots = '';
     for (var i = 0; i < lesson.unit.items.length; i++) dots += '<i class="' + (i <= lesson.idx ? 'on' : '') + '"></i>';
     var long = it.t.length > 16 ? ' long' : '';
+    var tip = (lesson.idx === 0 && lesson.unit.tip)
+      ? '<details class="tip"><summary>شرح النطق</summary><p>' + esc(lesson.unit.tip) + '</p></details>' : '';
     var h = '<div class="stage">' +
       '<div class="prog">' + dots + '</div>' +
+      tip +
       '<div class="phrase">' +
       langBadge(lesson.lang, (lesson.idx + 1) + ' من ' + lesson.unit.items.length) +
       '<div class="target' + long + '">' + esc(it.t) + '</div>' +

@@ -1,5 +1,5 @@
 /* Hamsa service worker — network-first shell, cache-first audio. */
-const V = 'hamsa-v14';
+const V = 'hamsa-v15';
 const AUDIO_CACHE = 'hamsa-audio';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const SHELL_FILES = new Set(['index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']);
@@ -26,11 +26,18 @@ async function migrateAudio(oldNames) {
   } catch (err) {}
 }
 
+/* Only caches this app created are ever touched: the audio cache and
+   version caches named hamsa-v<N> or lisan-v<N>. Nothing else on the origin
+   is inspected or deleted. */
+function isOwnCache(name) {
+  return name === AUDIO_CACHE || /^hamsa-v\d+$/.test(name) || /^lisan-v\d+$/.test(name);
+}
+
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
       .then(async (ks) => {
-        const mine = ks.filter((k) => k === V || k === AUDIO_CACHE || k.indexOf('hamsa-') === 0 || k.indexOf('lisan-') === 0);
+        const mine = ks.filter(isOwnCache);
         const old = mine.filter((k) => k !== V && k !== AUDIO_CACHE);
         await migrateAudio(old);
         await Promise.all(old.map((k) => caches.delete(k)));
@@ -98,18 +105,25 @@ self.addEventListener('message', (e) => {
   if (data.type !== 'precache') return;
   const urls = data.urls || [];
   const client = e.source;
-  let done = 0, failed = 0;
-  caches.open(AUDIO_CACHE).then(async (c) => {
-    for (const u of urls) {
-      let ok = false;
-      try {
-        const r = await fetch(u, { cache: 'no-cache' });
-        if (r && r.ok) { await c.put(u, r); ok = true; }
-      } catch (err) { ok = false; }
-      if (ok) done++; else failed++;
-      if (client && ((done + failed) % 5 === 0 || (done + failed) === urls.length)) {
-        client.postMessage({ type: 'precache', done: done, failed: failed, total: urls.length });
+  /* keep the worker alive for the whole download: without waitUntil the
+     browser is free to terminate it between fetches */
+  const job = (async () => {
+    let done = 0, failed = 0;
+    try {
+      const c = await caches.open(AUDIO_CACHE);
+      for (const u of urls) {
+        let ok = false;
+        try {
+          const r = await fetch(u, { cache: 'no-cache' });
+          if (r && r.ok) { await c.put(u, r); ok = true; }
+        } catch (err) { ok = false; }
+        if (ok) done++; else failed++;
+        if (client && ((done + failed) % 5 === 0 || (done + failed) === urls.length)) {
+          client.postMessage({ type: 'precache', done: done, failed: failed, total: urls.length });
+        }
       }
-    }
-  });
+    } catch (err) {}
+    if (client) client.postMessage({ type: 'precache-done', done: done, failed: failed, total: urls.length });
+  })();
+  if (e.waitUntil) e.waitUntil(job);
 });

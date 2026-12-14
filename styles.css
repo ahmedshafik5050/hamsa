@@ -295,3 +295,11 @@ details.credits li span{color:#8b98a8;font-size:12px}
 /* credits: source file line + footer link */
 details.credits li .src-file{display:block;font-size:11px;color:#6b7787;word-break:break-all;line-height:1.5;margin-top:1px}
 .made-link{background:none;border:0;border-bottom:1px solid rgba(45,212,191,.35);padding:0 0 1px;margin:0;font:inherit;color:#2dd4bf;cursor:pointer;-webkit-tap-highlight-color:transparent}
+
+/* unit pronunciation note (first phrase of a unit, collapsed) */
+details.tip{margin:0 0 10px; border:1px solid #24313f; border-radius:14px; background:#151d26; padding:0 14px}
+details.tip summary{cursor:pointer; padding:11px 0; color:#8fa3b8; font-size:13.5px; list-style:none}
+details.tip summary::-webkit-details-marker{display:none}
+details.tip summary:before{content:'▸'; color:#2dd4bf; margin-inline-end:8px}
+details.tip[open] summary:before{content:'▾'}
+details.tip p{margin:0 0 12px; color:#c6d3e0; font-size:14px; line-height:1.85}
