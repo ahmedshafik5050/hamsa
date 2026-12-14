@@ -318,7 +318,7 @@
         '<span class="chev">' + svg('back') + '</span></a>';
     });
 
-    h += '<p class="made">اتعمل مخصوص لأحمد · يشتغل من غير نت</p>';
+    h += '<p class="made">يشتغل من غير نت</p>';
     view.innerHTML = h;
     setTab('home');
     updateStreak();
