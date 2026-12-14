@@ -284,3 +284,5 @@ details.credits li span{color:#8b98a8;font-size:12px}
 .ic-txt b{font-size:14.5px;line-height:1.4}
 .ic-txt span{font-size:12.5px;line-height:1.6;color:#8b98a8}
 .install-card .btn{flex:0 0 auto;width:auto;padding:11px 16px;font-size:14px;margin:0}
+.overlay .modal ol.steps{text-align:start;margin:4px 18px 14px 0}
+.overlay .modal .steps li{margin:0 0 6px}

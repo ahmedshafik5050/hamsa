@@ -41,14 +41,9 @@
     var h = '<div class="card flat" id="appCard"><h2>التطبيق</h2>';
     if (isStandalone()) {
       h += '<p class="note">انت شغّال من «همسة» اللي على الشاشة الرئيسية. التثبيت مش محتاج تاني.</p>';
-    } else if (installEvt) {
+    } else {
       h += '<p>ثبّت «همسة» على الشاشة الرئيسية، وهتفتح زي أي تطبيق من غير شريط العنوان.</p>' +
         '<div class="app-btns"><button class="btn" data-act="install">ثبّت التطبيق على الشاشة الرئيسية</button></div>';
-    } else {
-      h += '<p>التثبيت من قايمة المتصفح:</p>' +
-        '<ol class="steps"><li>دوس على ⋮ اللي فوق على اليمين.</li>' +
-        '<li>اختار «إضافة للشاشة الرئيسية» أو «تثبيت التطبيق».</li>' +
-        '<li>دوس «إضافة».</li></ol>';
     }
     h += '<div class="app-btns">' +
       '<button class="btn ghost" data-act="check-update">حدّث التطبيق</button>' +
@@ -57,7 +52,7 @@
     return h;
   }
   function homeInstallHTML() {
-    if (isStandalone() || !installEvt) return '';
+    if (isStandalone()) return '';
     return '<div class="card flat install-card"><div class="ic-row">' +
       '<div class="ic-txt"><b>ثبّت «همسة» على الشاشة الرئيسية</b>' +
       '<span>هتفتح زي أي تطبيق، من غير شريط العنوان، ومن غير نت.</span></div>' +
@@ -74,6 +69,19 @@
     var tmp = document.createElement('div');
     tmp.innerHTML = appSectionHTML();
     old.parentNode.replaceChild(tmp.firstChild, old);
+  }
+  function showInstallSteps() {
+    if (document.getElementById('stepsCard')) return;
+    var w = document.createElement('div');
+    w.className = 'overlay';
+    w.id = 'stepsCard';
+    w.innerHTML = '<div class="card modal"><h2>تثبيت «همسة»</h2>' +
+      '<p>التثبيت بيتم من قايمة كروم:</p>' +
+      '<ol class="steps"><li>دوس على ⋮ اللي فوق على اليمين.</li>' +
+      '<li>اختار «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</li>' +
+      '<li>دوس «إضافة».</li></ol>' +
+      '<button class="btn" data-act="dismiss-steps">تمام</button></div>';
+    document.body.appendChild(w);
   }
   function showInstalledCard() {
     if (document.getElementById('installCard')) return;
@@ -669,7 +677,8 @@
     if (act === 'dl-audio') { downloadAudio(); return; }
     if (act === 'sources') { location.hash = '#sources'; return; }
     if (act === 'install') {
-      if (!installEvt) { refreshAppSection(); return; }
+      if (isStandalone()) { refreshAppSection(); refreshHomeInstall(); return; }
+      if (!installEvt) { showInstallSteps(); return; }
       var ev = installEvt;
       setAppMsg('بنجهّز التثبيت…');
       ev.prompt();
@@ -684,6 +693,11 @@
         refreshAppSection();
         refreshHomeInstall();
       });
+      return;
+    }
+    if (act === 'dismiss-steps') {
+      var sc = document.getElementById('stepsCard');
+      if (sc) sc.parentNode.removeChild(sc);
       return;
     }
     if (act === 'dismiss-install') {
