@@ -1,4 +1,4 @@
-const V = 'hamsa-v1';
+const V = 'hamsa-v2';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -37,6 +37,7 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('message', (e) => {
   const data = e.data || {};
+  if (data.type === 'skip-waiting') { self.skipWaiting(); return; }
   if (data.type !== 'precache') return;
   const urls = data.urls || [];
   const client = e.source;

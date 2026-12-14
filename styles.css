@@ -268,3 +268,11 @@ details.credits summary{cursor:pointer;font-weight:600;font-size:14px;padding:10
 details.credits ul{list-style:none;margin:4px 0 0;padding:0}
 details.credits li{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;padding:7px 0;border-top:1px solid #1d2530;font-size:13px;line-height:1.5}
 details.credits li span{color:#8b98a8;font-size:12px}
+
+/* app section: install / update / share */
+.steps{margin:6px 18px 0 0;padding:0;font-size:14px;line-height:1.9;color:#c9d3df}
+.app-btns{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.overlay{position:fixed;inset:0;background:rgba(3,6,10,.74);display:flex;align-items:center;justify-content:center;padding:22px;z-index:60}
+.overlay .modal{max-width:340px;width:100%;background:#111823;border:1px solid #23303f;border-radius:22px;padding:22px 20px;text-align:center}
+.overlay .modal h2{font-size:19px;margin:0 0 10px}
+.overlay .modal p{font-size:14.5px;line-height:1.85;color:#c9d3df;margin:0 0 16px}

@@ -24,6 +24,128 @@
   /* ---------------- index ---------------- */
   var ALL = [], BY_ID = {}, LANGS = [];
   var CREDITS = [["amigo", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["arroz", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["baño", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["bienvenido", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["billete", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["café", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["claro", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["dinero", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["entrada", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["familia", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["Gracias", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["hoy", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["médico", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["pasaporte", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["playa", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["Por favor", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["salida", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["salud", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["seis", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["Sí", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["trabajo", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["tren", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["agua", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["bueno", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["carne", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["derecha", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["izquierda", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["mar", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["pescado", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["sol", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["uno", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["cerveza", "Eavqwiki", "CC BY-SA 4.0"], ["mañana", "Eavqwiki", "CC BY-SA 4.0"], ["mesa", "Eavqwiki", "CC BY-SA 4.0"], ["pan", "Eavqwiki", "CC BY-SA 4.0"], ["vino", "Eavqwiki", "CC BY-SA 4.0"], ["abierto", "Ivanhercaz", "CC BY-SA 4.0"], ["leche", "Julie Samothrace", "CC BY-SA 4.0"], ["encantado", "Mariocrespolara", "CC BY 4.0"], ["Buenas noches", "Marreromarco", "CC BY-SA 4.0"], ["Buenas tardes", "Marreromarco", "CC BY-SA 4.0"], ["cerrado", "Marreromarco", "CC BY-SA 4.0"], ["De nada", "Marreromarco", "CC BY-SA 4.0"], ["exacto", "Marreromarco", "CC BY-SA 4.0"], ["reserva", "Marreromarco", "CC BY-SA 4.0"], ["vale", "Marreromarco", "CC BY-SA 4.0"], ["Hola", "Nicolas Lopez de Silanes WMFr", "CC BY-SA 4.0"], ["ayuda", "Precision27", "CC BY 4.0"]];
+  /* ---------------- install / update / share ---------------- */
+  var installEvt = null;
+  var appMsg = '';
+  var CHECK = ' <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#2dd4bf" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M20 6 9 17l-5-5"/></svg>';
+
+  function isStandalone() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  }
+  function setAppMsg(t) {
+    appMsg = t || '';
+    var el = document.getElementById('appNote');
+    if (el) el.innerHTML = appMsg;
+  }
+  function appSectionHTML() {
+    var h = '<div class="card flat" id="appCard"><h2>التطبيق</h2>';
+    if (isStandalone()) {
+      h += '<p class="note">انت شغّال من «همسة» اللي على الشاشة الرئيسية. التثبيت مش محتاج تاني.</p>';
+    } else if (installEvt) {
+      h += '<p>ثبّت «همسة» على الشاشة الرئيسية، وهتفتح زي أي تطبيق من غير شريط العنوان.</p>' +
+        '<div class="app-btns"><button class="btn" data-act="install">ثبّت التطبيق على الشاشة الرئيسية</button></div>';
+    } else {
+      h += '<p>التثبيت من قايمة المتصفح:</p>' +
+        '<ol class="steps"><li>دوس على ⋮ اللي فوق على اليمين.</li>' +
+        '<li>اختار «إضافة للشاشة الرئيسية» أو «تثبيت التطبيق».</li>' +
+        '<li>دوس «إضافة».</li></ol>';
+    }
+    h += '<div class="app-btns">' +
+      '<button class="btn ghost" data-act="check-update">حدّث التطبيق</button>' +
+      '<button class="btn ghost" data-act="share">شارك التطبيق</button>' +
+      '</div><div class="note mt" id="appNote">' + appMsg + '</div></div>';
+    return h;
+  }
+  function refreshAppSection() {
+    var old = document.getElementById('appCard');
+    if (!old) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = appSectionHTML();
+    old.parentNode.replaceChild(tmp.firstChild, old);
+  }
+  function showInstalledCard() {
+    if (document.getElementById('installCard')) return;
+    var w = document.createElement('div');
+    w.className = 'overlay';
+    w.id = 'installCard';
+    w.innerHTML = '<div class="card modal">' +
+      '<h2>التطبيق اتثبّت' + CHECK + '</h2>' +
+      '<p>اقفل المتصفح وافتح «همسة» من الشاشة الرئيسية للتليفون. الأيقونة هناك، وهتفتح زي أي تطبيق من غير شريط العنوان.</p>' +
+      '<button class="btn" data-act="dismiss-install">تمام</button></div>';
+    document.body.appendChild(w);
+  }
+  function checkUpdate() {
+    setAppMsg('بيدوّر على تحديث…');
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistration) {
+      setAppMsg('المتصفح ده ما بيدعمش التحديث من جوه التطبيق. اقفل التطبيق وافتحه تاني.');
+      return;
+    }
+    var finished = false;
+    var guard = setTimeout(function () {
+      finish('الشبكة بطيئة. اقفل التطبيق وافتحه تاني، أو جرّب بعد شوية.');
+    }, 9000);
+    function finish(msg) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(guard);
+      setAppMsg(msg);
+    }
+    function activate(reg) {
+      try { if (reg && reg.waiting) reg.waiting.postMessage({ type: 'skip-waiting' }); } catch (e) {}
+    }
+    navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (!reg) { finish('مفيش نسخة محفوظة على الجهاز. اعمل تحديث للصفحة من المتصفح.'); return; }
+      var reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        reloading = true;
+        try { localStorage.setItem('lisan.updated', '1'); } catch (e) {}
+        location.reload();
+      }, { once: true });
+      activate(reg);
+      reg.update().then(function () {
+        setTimeout(function () {
+          if (reloading || finished) return;
+          if (reg.installing || reg.waiting) {
+            finish('فيه نسخة جديدة، بنفعّلها…');
+            activate(reg);
+          } else {
+            finish('التطبيق محدّث بالفعل، مفيش نسخة أحدث.');
+          }
+        }, 1800);
+      }).catch(function () {
+        finish('مش قادر أتأكد من التحديث دلوقتي. جرّب تاني بعد شوية.');
+      });
+    }).catch(function () {
+      finish('مش قادر أتأكد من التحديث دلوقتي. جرّب تاني بعد شوية.');
+    });
+  }
+
+  function copyLink(url) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        setAppMsg('اللينك اتنسخ' + CHECK + '<br><bdi dir="ltr">' + esc(url) + '</bdi>');
+      }).catch(function () {
+        setAppMsg('اللينك: <br><bdi dir="ltr">' + esc(url) + '</bdi>');
+      });
+    } else {
+      setAppMsg('اللينك:<br><bdi dir="ltr">' + esc(url) + '</bdi>');
+    }
+  }
+  function shareApp() {
+    var url = 'https://ahmedshafik5050.github.io/hamsa/';
+    var text = 'همسة: تطبيق بسيط لتعلّم الإسباني والصومالي بكلام يومي.';
+    if (navigator.share) {
+      navigator.share({ title: 'همسة', text: text, url: url }).then(function () {
+        setAppMsg('اتشارك' + CHECK);
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        copyLink(url);
+      });
+      return;
+    }
+    copyLink(url);
+  }
+
   Object.keys(D.langs).forEach(function (lang) {
     var L = D.langs[lang];
     LANGS.push(lang);
@@ -422,6 +544,8 @@
       '<div class="note mt" id="dlNote">' + (cached ? cached + ' ملف محمّل' : 'لسه ما نزّلتش حاجة') + '</div>' +
       '</div>';
 
+    h += appSectionHTML();
+
     h += '<div class="card flat"><h2>المصادر</h2>' +
       '<p>الصوت البشري من Lingua Libre على Wikimedia Commons (CC0 و CC BY و CC BY-SA). الصوت المولّد جاي من نسخة كلّمني، متولّد بـ Microsoft Edge TTS. النصوص من نسخة كلّمني.</p>' +
       '<button class="btn ghost small mt" data-act="sources">التفاصيل كاملة</button></div>';
@@ -531,6 +655,29 @@
 
     if (act === 'dl-audio') { downloadAudio(); return; }
     if (act === 'sources') { location.hash = '#sources'; return; }
+    if (act === 'install') {
+      if (!installEvt) { refreshAppSection(); return; }
+      var ev = installEvt;
+      setAppMsg('بنجهّز التثبيت…');
+      ev.prompt();
+      ev.userChoice.then(function (res) {
+        installEvt = null;
+        if (res && res.outcome === 'accepted') { setAppMsg(''); showInstalledCard(); }
+        else setAppMsg('التثبيت ما اتعملش. تقدر تجربه تاني من قايمة المتصفح.');
+        refreshAppSection();
+      }).catch(function () {
+        installEvt = null;
+        refreshAppSection();
+      });
+      return;
+    }
+    if (act === 'dismiss-install') {
+      var ic = document.getElementById('installCard');
+      if (ic) ic.parentNode.removeChild(ic);
+      return;
+    }
+    if (act === 'check-update') { checkUpdate(); return; }
+    if (act === 'share') { shareApp(); return; }
     if (act === 'reset') {
       if (confirm('متأكد؟ هتمسح كل التقدم والمراجعة.')) {
         localStorage.removeItem(KEY); localStorage.removeItem('lisan.audio');
@@ -576,5 +723,21 @@
 
   /* ---------------- boot ---------------- */
   window.addEventListener('hashchange', route);
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    installEvt = e;
+    refreshAppSection();
+  });
+  window.addEventListener('appinstalled', function () {
+    installEvt = null;
+    showInstalledCard();
+    refreshAppSection();
+  });
+  try {
+    if (localStorage.getItem('lisan.updated') === '1') {
+      localStorage.removeItem('lisan.updated');
+      appMsg = 'التطبيق اتحدّث لآخر نسخة' + CHECK;
+    }
+  } catch (e) {}
   route();
 })();
