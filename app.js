@@ -1,0 +1,580 @@
+(function () {
+  'use strict';
+
+  var D = window.DATA;
+  var KEY = 'lisan.v1';
+  var DAY = 86400000;
+  var STEPS = [1, 3, 7, 14, 30, 60];
+  var NEW_PER_LANG = 5;
+
+  function todayNum() { return Math.floor(Date.now() / DAY); }
+
+  /* ---------------- state ---------------- */
+  function load() {
+    var s = {};
+    try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { s = {}; }
+    var p = (s.p && typeof s.p === 'object' && !Array.isArray(s.p)) ? s.p : {};
+    var daily = (s.daily && s.daily.day === todayNum() && s.daily.n) ? s.daily : { day: todayNum(), n: { so: 0, es: 0 } };
+    var streak = (s.streak && typeof s.streak.n === 'number') ? s.streak : { n: 0, last: 0 };
+    return { p: p, daily: daily, streak: streak, cur: s.cur || null };
+  }
+  var S = load();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  /* ---------------- index ---------------- */
+  var ALL = [], BY_ID = {}, LANGS = [];
+  var CREDITS = [["amigo", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["arroz", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["baño", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["bienvenido", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["billete", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["café", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["claro", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["dinero", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["entrada", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["familia", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["Gracias", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["hoy", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["médico", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["pasaporte", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["playa", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["Por favor", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["salida", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["salud", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["seis", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["Sí", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["trabajo", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["tren", "AdrianAbdulBaha", "CC BY-SA 4.0"], ["agua", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["bueno", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["carne", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["derecha", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["izquierda", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["mar", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["pescado", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["sol", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["uno", "Anonymât (Kvardek du)", "CC BY-SA 4.0"], ["cerveza", "Eavqwiki", "CC BY-SA 4.0"], ["mañana", "Eavqwiki", "CC BY-SA 4.0"], ["mesa", "Eavqwiki", "CC BY-SA 4.0"], ["pan", "Eavqwiki", "CC BY-SA 4.0"], ["vino", "Eavqwiki", "CC BY-SA 4.0"], ["abierto", "Ivanhercaz", "CC BY-SA 4.0"], ["leche", "Julie Samothrace", "CC BY-SA 4.0"], ["encantado", "Mariocrespolara", "CC BY 4.0"], ["Buenas noches", "Marreromarco", "CC BY-SA 4.0"], ["Buenas tardes", "Marreromarco", "CC BY-SA 4.0"], ["cerrado", "Marreromarco", "CC BY-SA 4.0"], ["De nada", "Marreromarco", "CC BY-SA 4.0"], ["exacto", "Marreromarco", "CC BY-SA 4.0"], ["reserva", "Marreromarco", "CC BY-SA 4.0"], ["vale", "Marreromarco", "CC BY-SA 4.0"], ["Hola", "Nicolas Lopez de Silanes WMFr", "CC BY-SA 4.0"], ["ayuda", "Precision27", "CC BY 4.0"]];
+  Object.keys(D.langs).forEach(function (lang) {
+    var L = D.langs[lang];
+    LANGS.push(lang);
+    L.units.forEach(function (u, ui) {
+      u.items.forEach(function (it, i) {
+        var rec = { id: it.id, t: it.t, ar: it.ar, pr: it.pr, a: it.a, h: it.h, hp: it.hp, lang: lang, unitId: u.id, unitTitle: u.title, ui: ui, idx: i };
+        ALL.push(rec); BY_ID[it.id] = rec;
+      });
+    });
+  });
+  function langTotal(lang) { var n = 0; D.langs[lang].units.forEach(function (u) { n += u.items.length; }); return n; }
+  function langSeen(lang) { var n = 0; ALL.forEach(function (p) { if (p.lang === lang && S.p[p.id]) n++; }); return n; }
+  function dueList() { return ALL.filter(function (p) { return S.p[p.id] && S.p[p.id].d <= todayNum(); }); }
+  function newToday(lang) { return (S.daily.n && S.daily.n[lang]) || 0; }
+  function newLeft(lang) { return Math.max(0, NEW_PER_LANG - newToday(lang)); }
+
+  /* ---------------- icons ---------------- */
+  var ICON = {
+    home: '<path d="M3.6 10.4 12 3.5l8.4 6.9V20a1 1 0 0 1-1 1h-4.9v-6H9.5v6H4.6a1 1 0 0 1-1-1z"/>',
+    book: '<path d="M4 4.8A1.8 1.8 0 0 1 5.8 3H19v16.5H6.2A2.2 2.2 0 0 0 4 21.7z"/><path d="M4 19.4A2.2 2.2 0 0 1 6.2 17.2H19"/>',
+    review: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4.2h-4.2"/>',
+    me: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
+    play: '<path d="M8 5.2v13.6L19 12z" fill="currentColor" stroke="none"/>',
+    flame: '<path d="M12 3s5 4.4 5 9a5 5 0 0 1-10 0c0-1.7.8-3.2 1.7-4.3C9.6 9.4 11 10 11 10s-1-3 1-7z"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/>',
+    bot: '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4"/><circle cx="9" cy="13" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1.2" fill="currentColor" stroke="none"/>',
+    check: '<path d="M4.5 12.5 9.5 17.5 19.5 6.5"/>',
+    back: '<path d="M9 5l7 7-7 7"/>'
+  };
+  function svg(name, cls) {
+    var p = ICON[name] || '';
+    return '<svg class="ico ' + (cls || '') + '" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
+  }
+  function langBadge(lang, extra) {
+    var code = lang === 'so' ? 'SO' : 'ES';
+    return '<span class="badge ' + lang + '"><b class="code">' + code + '</b>' + esc(D.langs[lang].name) + (extra ? ' · ' + extra : '') + '</span>';
+  }
+
+  /* ---------------- audio ---------------- */
+  var AU = null;
+  function play(src) {
+    if (!src) return;
+    try {
+      if (!AU) { AU = new Audio(); AU.preload = 'auto'; }
+      if (AU.src.indexOf(src) === -1) { AU.pause(); AU.src = src; }
+      AU.currentTime = 0;
+      var pr = AU.play();
+      if (pr && pr.catch) pr.catch(function () { toast('الصوت مش راضي يشتغل'); });
+    } catch (e) { toast('الصوت مش راضي يشتغل'); }
+  }
+
+  /* ---------------- helpers ---------------- */
+  var view = document.getElementById('view');
+  var toastEl = document.getElementById('toast');
+  var toastT = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { toastEl.classList.remove('show'); }, 2400);
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function pct(a, b) { return b ? Math.round((a / b) * 100) : 0; }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function langName(lang) { return D.langs[lang].name; }
+
+  /* ---------------- SRS ---------------- */
+  function markSeen(p) {
+    var rec = S.p[p.id];
+    var t = todayNum();
+    if (!rec) {
+      S.p[p.id] = { b: 0, d: t + 1, s: 1, l: t };
+      if (S.daily.day !== t) S.daily = { day: t, n: { so: 0, es: 0 } };
+      S.daily.n[p.lang] = (S.daily.n[p.lang] || 0) + 1;
+      if (S.streak.last !== t) {
+        S.streak.n = (S.streak.last === t - 1) ? S.streak.n + 1 : 1;
+        S.streak.last = t;
+      }
+      save();
+    } else { rec.s = (rec.s || 0) + 1; rec.l = t; save(); }
+  }
+  function grade(p, good) {
+    var t = todayNum();
+    var rec = S.p[p.id] || { b: 0, d: t, s: 0, l: t };
+    if (good) { rec.b = Math.min((rec.b || 0) + 1, STEPS.length - 1); rec.d = t + STEPS[rec.b]; }
+    else { rec.b = 0; rec.d = t; }
+    rec.l = t; rec.s = (rec.s || 0) + 1;
+    S.p[p.id] = rec; save();
+  }
+
+  function nextUnit(lang) {
+    var units = D.langs[lang].units;
+    for (var i = 0; i < units.length; i++) {
+      var u = units[i];
+      var seen = u.items.filter(function (it) { return S.p[it.id]; }).length;
+      if (seen < u.items.length) return u;
+    }
+    return units[units.length - 1];
+  }
+  function unitSeen(u) { return u.items.filter(function (it) { return S.p[it.id]; }).length; }
+
+  /* ---------------- shell ---------------- */
+  function setTab(tab) {
+    document.querySelectorAll('.nav-btn').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-tab') === tab);
+    });
+  }
+  function updateStreak() {
+    var chip = document.getElementById('streakChip');
+    document.getElementById('streakNum').textContent = S.streak.n || 0;
+    chip.hidden = !(S.streak.n > 0);
+  }
+  function audioTag(it) {
+    if (it.h) return '<span class="tag human">' + svg('mic') + (it.hp ? 'تسجيل بشري للكلمة' : 'تسجيل بشري') + '</span>';
+    return '<span class="tag gen">' + svg('bot') + 'صوت مولّد</span>';
+  }
+
+  /* ---------------- views ---------------- */
+  function vHome() {
+    var due = dueList().length;
+    var learnedToday = (S.daily.n.so || 0) + (S.daily.n.es || 0);
+    var newLeftAll = newLeft('so') + newLeft('es');
+    var h = '';
+
+    if (S.cur && BY_ID[S.cur.id]) {
+      var c = BY_ID[S.cur.id];
+      h += '<div class="card flat resume">' +
+        '<div class="note">كمّل من حيث ما وقفت</div>' +
+        '<div class="rs-t">' + esc(c.unitTitle) + '</div>' +
+        '<button class="btn ghost mt" data-act="resume">كمّل الدرس ' + svg('back') + '</button>' +
+        '</div>';
+    }
+
+    h += '<div class="card plan">' +
+      '<div class="big"><b>' + due + '</b><span>جملة مستنية المراجعة</span></div>' +
+      '<div class="meta">اتعلمت النهاردة ' + learnedToday + ' · فاضل ' + newLeftAll + ' جملة جديدة</div>' +
+      '<button class="btn primary" data-act="start">' + (due > 0 ? 'ابدأ المراجعة' : 'ابدأ درس جديد') + '</button>' +
+      '</div>';
+
+    h += '<div class="sec-h">اللغات</div>';
+    LANGS.forEach(function (lang) {
+      var L = D.langs[lang];
+      var seen = langSeen(lang), tot = langTotal(lang);
+      h += '<a class="lang-tile ' + lang + '" href="#units/' + lang + '">' +
+        '<span class="code-lg ' + lang + '">' + (lang === 'so' ? 'SO' : 'ES') + '</span>' +
+        '<span class="grow"><span class="nm">' + esc(L.name) + '</span>' +
+        '<span class="pg">' + seen + ' من ' + tot + ' جملة</span>' +
+        '<span class="bar ' + lang + '"><i style="width:' + pct(seen, tot) + '%"></i></span></span>' +
+        '<span class="chev">' + svg('back') + '</span></a>';
+    });
+
+    h += '<p class="made">اتعمل مخصوص لأحمد · يشتغل من غير نت</p>';
+    view.innerHTML = h;
+    setTab('home');
+    updateStreak();
+  }
+
+  function vLearn() {
+    var h = '<h1 class="title">تعلّم</h1><p class="sub">اختار اللغة اللي عايز تبدأ بيها.</p>';
+    LANGS.forEach(function (lang) {
+      var L = D.langs[lang];
+      var seen = langSeen(lang), tot = langTotal(lang);
+      var nu = nextUnit(lang);
+      h += '<a class="card flat lang-card ' + lang + '" href="#units/' + lang + '">' +
+        '<div class="lc-top">' +
+        '<span class="code-lg ' + lang + '">' + (lang === 'so' ? 'SO' : 'ES') + '</span>' +
+        '<div class="lc-grow"><div class="nm">' + esc(L.name) + '</div>' +
+        '<div class="note">' + L.units.length + ' وحدة · ' + tot + ' جملة</div></div>' +
+        '<span class="chev">' + svg('back') + '</span></div>' +
+        '<div class="lc-next">اللي جاي: ' + esc(nu.title) + '</div>' +
+        '<div class="bar ' + lang + '"><i style="width:' + pct(seen, tot) + '%"></i></div>' +
+        '</a>';
+    });
+    view.innerHTML = h;
+    setTab('learn');
+  }
+
+  function vUnits(lang) {
+    var L = D.langs[lang];
+    if (!L) { location.hash = '#learn'; return; }
+    var h = '<h1 class="title">' + esc(L.name) + '</h1>' +
+      '<p class="sub">' + langSeen(lang) + ' من ' + langTotal(lang) + ' جملة اتعلمتها.</p>';
+    L.units.forEach(function (u, i) {
+      var seen = unitSeen(u), tot = u.items.length, done = seen === tot;
+      h += '<a class="unit' + (done ? ' done' : '') + '" href="#lesson/' + u.id + '">' +
+        '<span class="ic ' + lang + '">' + (done ? svg('check') : (i + 1)) + '</span>' +
+        '<span class="grow"><span class="nm">' + esc(u.title) + '</span>' +
+        '<span class="ct">' + tot + ' جملة' + (seen ? ' · خلصت ' + seen : '') + '</span></span>' +
+        '<span class="pct">' + (done ? 'تم' : seen + '/' + tot) + '</span></a>';
+    });
+    view.innerHTML = h;
+    setTab('learn');
+  }
+
+  /* ----- lesson ----- */
+  var lesson = null;
+
+  function findUnit(unitId) {
+    var res = null;
+    LANGS.forEach(function (l) { D.langs[l].units.forEach(function (u) { if (u.id === unitId) res = { lang: l, unit: u }; }); });
+    return res;
+  }
+  function startLesson(unitId, startIdx) {
+    var f = findUnit(unitId);
+    if (!f) { location.hash = '#learn'; return; }
+    var idx = 0;
+    if (typeof startIdx === 'number') idx = startIdx;
+    else { for (var i = 0; i < f.unit.items.length; i++) { if (!S.p[f.unit.items[i].id]) { idx = i; break; } } }
+    lesson = { lang: f.lang, unit: f.unit, idx: idx };
+  }
+
+  function vLesson(unitId) {
+    if (!lesson || lesson.unit.id !== unitId) startLesson(unitId, 0);
+    if (lesson.idx >= lesson.unit.items.length) return vLessonEnd();
+    var it = lesson.unit.items[lesson.idx];
+    var p = BY_ID[it.id];
+    var dots = '';
+    for (var i = 0; i < lesson.unit.items.length; i++) dots += '<i class="' + (i <= lesson.idx ? 'on' : '') + '"></i>';
+    var long = it.t.length > 16 ? ' long' : '';
+    var h = '<div class="stage">' +
+      '<div class="prog">' + dots + '</div>' +
+      '<div class="phrase">' +
+      langBadge(lesson.lang, (lesson.idx + 1) + ' من ' + lesson.unit.items.length) +
+      '<div class="target' + long + '">' + esc(it.t) + '</div>' +
+      '<button class="play' + (it.a ? '' : ' off') + '" data-act="play" data-src="' + esc(it.a || '') + '" aria-label="اسمع">' + svg('play') + '</button>' +
+      '<div class="meaning">' + esc(it.ar) + '</div>' +
+      '<div class="pron">' + esc(it.pr) + '</div>' +
+      '<div class="audio-tag">' + audioTag(it) + '</div>' +
+      '</div>' +
+      '<button class="btn primary mt" data-act="next">تمام، اللي بعده</button>' +
+      '</div>';
+    view.innerHTML = h;
+    setTab('learn');
+    if (p) markSeen(p);
+    S.cur = { id: it.id };
+    save();
+  }
+
+  function vLessonEnd() {
+    var u = lesson.unit;
+    var h = '<div class="stage center">' +
+      '<div class="big-emoji">' + svg('check') + '</div>' +
+      '<h1 class="title">خلصت «' + esc(u.title) + '»</h1>' +
+      '<p class="sub">' + u.items.length + ' جملة. اختبار سريع يسجّل تقدمك أكتر.</p>' +
+      '<button class="btn primary" data-act="quiz">اختبار سريع (5 أسئلة)</button>' +
+      '<button class="btn ghost" data-act="back-units">رجوع للوحدات</button>' +
+      '</div>';
+    view.innerHTML = h;
+    setTab('learn');
+  }
+
+  /* ----- review (mixed) ----- */
+  var queue = null, curReview = null, revealed = false, retry = {};
+
+  function buildQueue(free) {
+    var pool;
+    if (free) {
+      pool = ALL.filter(function (p) { return S.p[p.id]; });
+      if (pool.length < 8) pool = ALL.slice();
+      pool = shuffle(pool.slice()).slice(0, 12);
+    } else {
+      pool = dueList().slice().sort(function (a, b) { return (S.p[a.id].d || 0) - (S.p[b.id].d || 0); });
+      pool = pool.slice(0, 20);
+    }
+    var so = pool.filter(function (p) { return p.lang === 'so'; });
+    var es = pool.filter(function (p) { return p.lang === 'es'; });
+    var out = [], i = 0;
+    while (i < so.length || i < es.length) {
+      if (i < so.length) out.push(so[i]);
+      if (i < es.length) out.push(es[i]);
+      i++;
+    }
+    return out;
+  }
+
+  function vReview() {
+    if (!queue) queue = buildQueue(false);
+    if (!queue.length) {
+      view.innerHTML = '<div class="stage center">' +
+        '<div class="big-emoji">' + svg('check') + '</div>' +
+        '<h1 class="title">مفيش مراجعة مستنية</h1>' +
+        '<p class="sub">كل حاجة متظبطة. تقدر تراجع أي حاجة اتعلمتها براحتك.</p>' +
+        '<button class="btn primary" data-act="free">مراجعة حرة (خليط)</button>' +
+        '<button class="btn ghost" data-act="go-learn">تعلّم جمل جديدة</button>' +
+        '</div>';
+      setTab('review'); return;
+    }
+    if (!curReview) { curReview = queue[0]; revealed = false; }
+    var p = curReview;
+    var long = p.t.length > 16 ? ' long' : '';
+    var dots = '';
+    for (var k = 0; k < Math.min(queue.length, 8); k++) dots += '<i class="on"></i>';
+    var h = '<div class="stage">' +
+      '<div class="prog">' + dots + '</div>' +
+      '<div class="phrase">' +
+      langBadge(p.lang, 'فاضل ' + queue.length) +
+      '<div class="target' + long + '">' + esc(p.t) + '</div>' +
+      '<button class="play' + (p.a ? '' : ' off') + '" data-act="play" data-src="' + esc(p.a || '') + '" aria-label="اسمع">' + svg('play') + '</button>' +
+      '<div class="reveal' + (revealed ? '' : ' off') + '" id="reveal">' +
+      '<div class="meaning">' + esc(p.ar) + '</div>' +
+      '<div class="pron">' + esc(p.pr) + '</div>' +
+      '</div>' +
+      '</div>' +
+      (revealed
+        ? '<div class="row mt"><button class="btn hard" data-act="hard">صعبة</button><button class="btn good" data-act="good">عرفتها</button></div>'
+        : '<button class="btn primary mt" data-act="reveal">ورّيني المعنى</button>') +
+      '</div>';
+    view.innerHTML = h;
+    setTab('review');
+  }
+
+  function advanceReview() {
+    queue.shift();
+    curReview = queue.length ? queue[0] : null;
+    revealed = false;
+    if (!queue.length) queue = null;
+    vReview();
+  }
+
+  /* ----- quiz ----- */
+  var quiz = null;
+
+  function startQuiz(unitId) {
+    var f = findUnit(unitId);
+    if (!f) { location.hash = '#learn'; return; }
+    var clean = f.unit.items.filter(function (it) { return it.t.indexOf('…') === -1; });
+    var pool = shuffle((clean.length >= 3 ? clean : f.unit.items).slice()).slice(0, Math.min(5, f.unit.items.length));
+    var qs = pool.map(function (it) {
+      var others = shuffle(ALL.filter(function (p) { return p.lang === f.lang && p.id !== it.id; }).slice()).slice(0, 3);
+      var opts = shuffle([it.ar].concat(others.map(function (o) { return o.ar; })));
+      return { id: it.id, prompt: it.t, a: it.a, opts: opts, right: opts.indexOf(it.ar), picked: -1 };
+    });
+    quiz = { lang: f.lang, unit: f.unit, qs: qs, i: 0, score: 0 };
+  }
+
+  function vQuiz(unitId) {
+    if (!quiz || quiz.unit.id !== unitId) startQuiz(unitId);
+    if (quiz.i >= quiz.qs.length) {
+      view.innerHTML = '<div class="stage center">' +
+        '<div class="score">' + quiz.score + '<span>/' + quiz.qs.length + '</span></div>' +
+        '<h1 class="title">' + (quiz.score === quiz.qs.length ? 'كلها صح' : 'شغل كويس') + '</h1>' +
+        '<p class="sub">كل إجابة صح بتقدّم الجملة في المراجعة.</p>' +
+        '<button class="btn primary" data-act="back-units">رجوع للوحدات</button>' +
+        '<button class="btn ghost" data-act="retry-quiz">جرّب تاني</button>' +
+        '</div>';
+      setTab('learn');
+      return;
+    }
+    var q = quiz.qs[quiz.i];
+    var long = q.prompt.length > 16 ? ' long' : '';
+    var h = '<div class="stage">' +
+      '<div class="prog">' + quiz.qs.map(function (_, i) { return '<i class="' + (i <= quiz.i ? 'on' : '') + '"></i>'; }).join('') + '</div>' +
+      '<div class="phrase" style="padding-bottom:6px">' +
+      langBadge(quiz.lang, 'يعني إيه؟') +
+      '<div class="target' + long + '">' + esc(q.prompt) + '</div>' +
+      '<button class="play' + (q.a ? '' : ' off') + '" data-act="play" data-src="' + esc(q.a || '') + '">' + svg('play') + '</button>' +
+      '</div>' +
+      '<div class="mt">' + q.opts.map(function (o, i) {
+        var cls = 'opt';
+        if (q.picked >= 0) {
+          if (i === q.right) cls += ' right';
+          else if (i === q.picked) cls += ' wrong';
+        }
+        return '<button class="' + cls + '" data-act="pick" data-i="' + i + '">' + esc(o) + '</button>';
+      }).join('') + '</div>' +
+      (q.picked >= 0 ? '<button class="btn primary mt" data-act="qnext">اللي بعده</button>' : '') +
+      '</div>';
+    view.innerHTML = h;
+    setTab('learn');
+  }
+
+  /* ----- progress ----- */
+  function vMe() {
+    var learned = ALL.filter(function (p) { return S.p[p.id]; }).length;
+    var due = dueList().length;
+    var h = '<h1 class="title">تقدّمي</h1><p class="sub">كل حاجة محفوظة على تليفونك، حتى لو قفلت التطبيق.</p>' +
+      '<div class="stats">' +
+      '<div class="stat"><b>' + learned + '</b><span>جملة اتعلمتها</span></div>' +
+      '<div class="stat"><b>' + (S.streak.n || 0) + '</b><span>يوم ورا يوم</span></div>' +
+      '<div class="stat"><b>' + due + '</b><span>مستنية المراجعة</span></div>' +
+      '<div class="stat"><b>' + ALL.length + '</b><span>إجمالي الجمل</span></div>' +
+      '</div>';
+
+    LANGS.forEach(function (lang) {
+      var seen = langSeen(lang), tot = langTotal(lang);
+      h += '<div class="card flat"><div class="lc-top" style="margin-bottom:10px">' +
+        '<b>' + esc(langName(lang)) + '</b><span class="note">' + pct(seen, tot) + '% · ' + seen + '/' + tot + '</span></div>' +
+        '<div class="bar ' + lang + '" style="margin-top:0"><i style="width:' + pct(seen, tot) + '%"></i></div></div>';
+    });
+
+    var audioTotal = ALL.filter(function (p) { return p.a; }).length;
+    var cached = Number(localStorage.getItem('lisan.audio') || 0);
+    h += '<div class="card flat"><h2>الصوت من غير نت</h2>' +
+      '<p>حمّل كل الأصوات مرة واحدة، والتطبيق يشتغل أوفلاين بالكامل.</p>' +
+      '<button class="btn mt" id="dlAudio" data-act="dl-audio">' + (cached >= audioTotal ? 'الأصوات كلها محمّلة' : 'حمّل الأصوات (' + audioTotal + ')') + '</button>' +
+      '<div class="note mt" id="dlNote">' + (cached ? cached + ' ملف محمّل' : 'لسه ما نزّلتش حاجة') + '</div>' +
+      '</div>';
+
+    h += '<div class="card flat"><h2>المصادر</h2>' +
+      '<p>الصوت البشري من Lingua Libre على Wikimedia Commons (CC0 و CC BY و CC BY-SA). الصوت المولّد جاي من نسخة كلّمني، متولّد بـ Microsoft Edge TTS. النصوص من نسخة كلّمني.</p>' +
+      '<button class="btn ghost small mt" data-act="sources">التفاصيل كاملة</button></div>';
+
+    h += '<button class="btn ghost" data-act="reset">امسح التقدم وابدأ من الأول</button>';
+    view.innerHTML = h;
+    setTab('me');
+  }
+
+  function vSources() {
+    var h = '<h1 class="title">المصادر والتراخيص</h1>' +
+      '<div class="card flat src">' +
+      '<h3>تسجيلات بشرية</h3>' +
+      '<p>من مشروع Lingua Libre على Wikimedia Commons: 100 ملف بتغطي 135 جملة. منها 36 ملف CC0 (ملكية عامة)، و46 ملف CC BY-SA 4.0، و2 ملف CC BY 4.0. الـ48 دول لازم يتذكر صاحب التسجيل، والأسماء كلها تحت. وكمان 16 ملف صومالي الترخيص مش مسجل عندنا (راجعنا منهم اتنين على Commons وطلعوا CC0، والباقي محتاج مراجعة).</p>' +
+      '<p class="note">التسجيلات دي كلمة كلمة في الغالب، فبعض الجمل الطويلة بيشتغل معاها تسجيل الكلمة الأساسية بس، ومكتوب جنبها «تسجيل بشري للكلمة».</p>' +
+      '<details class="credits"><summary>أسماء أصحاب التسجيلات (' + CREDITS.length + ')</summary><ul>' +
+      CREDITS.map(function (c) {
+        return '<li><b>' + esc(c[1]) + '</b><span>' + esc(c[2]) + ' · <span dir="ltr">' + esc(c[0]) + '</span></span></li>';
+      }).join('') +
+      '</ul></details>' +
+      '<h3>صوت مولّد</h3>' +
+      '<p>432 ملف، ملف لكل جملة، جايين من نسخة كلّمني (اللي بناها Freebuff). كلّمني بتقول إن أصواتها مولّدة بـ Microsoft Edge TTS، ومفيش ترخيص مفتوح عليها. يعني الحقوق فيهم مش محلولة، والأرشيف ده ما ينفعش يتنشر بحاله بالملفات دي.</p>' +
+      '<h3>النصوص</h3>' +
+      '<p>الجمل والترجمة العربية من نسخة كلّمني. شرح النطق في أول كل وحدة من نسخة Muse. النص الصومالي لسه ما راجعهوش ناطق أصلي.</p>' +
+      '<h3>الشرح</h3>' +
+      '<p>الترجمة والنطق التقريبي بالحروف العربية مكتوبين باللهجة المصرية.</p>' +
+      '</div>' +
+      '<button class="btn ghost" data-act="back">رجوع</button>';
+    view.innerHTML = h;
+    setTab('me');
+  }
+
+  /* ---------------- router ---------------- */
+  function route() {
+    var h = (location.hash || '#home').replace(/^#/, '');
+    var parts = h.split('/');
+    var name = parts[0], arg = parts[1];
+    window.scrollTo(0, 0);
+    if (name === 'home') return vHome();
+    if (name === 'learn') return vLearn();
+    if (name === 'units') return vUnits(arg);
+    if (name === 'lesson') return vLesson(arg);
+    if (name === 'quiz') return vQuiz(arg);
+    if (name === 'review') { if (!queue) queue = buildQueue(false); return vReview(); }
+    if (name === 'me') return vMe();
+    if (name === 'sources') return vSources();
+    return vHome();
+  }
+
+  /* ---------------- actions ---------------- */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]');
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+
+    if (act === 'play') { play(el.getAttribute('data-src')); return; }
+
+    if (act === 'start') {
+      if (dueList().length) location.hash = '#review';
+      else {
+        var lang = newLeft('so') > 0 ? 'so' : (newLeft('es') > 0 ? 'es' : 'so');
+        location.hash = '#lesson/' + nextUnit(lang).id;
+      }
+      return;
+    }
+    if (act === 'resume') {
+      var c = BY_ID[S.cur.id];
+      if (c) location.hash = '#lesson/' + c.unitId; else vHome();
+      return;
+    }
+    if (act === 'next') {
+      lesson.idx++;
+      if (lesson.idx < lesson.unit.items.length) { S.cur = { id: lesson.unit.items[lesson.idx].id }; save(); }
+      vLesson(lesson.unit.id);
+      return;
+    }
+    if (act === 'quiz') { var lid = lesson.unit.id; location.hash = '#quiz/' + lid; return; }
+    if (act === 'back-units') {
+      var bl = (lesson && lesson.lang) || (quiz && quiz.lang) || 'so';
+      lesson = null; quiz = null;
+      location.hash = '#units/' + bl; return;
+    }
+    if (act === 'retry-quiz') { var qu = quiz.unit.id; quiz = null; vQuiz(qu); return; }
+
+    if (act === 'reveal') { revealed = true; vReview(); return; }
+    if (act === 'good') { grade(curReview, true); advanceReview(); return; }
+    if (act === 'hard') {
+      var id = curReview.id;
+      retry[id] = (retry[id] || 0) + 1;
+      grade(curReview, false);
+      if (retry[id] <= 1) { queue.push(queue.shift()); curReview = queue[0]; revealed = false; vReview(); }
+      else { advanceReview(); }
+      return;
+    }
+    if (act === 'free') { queue = buildQueue(true); return vReview(); }
+    if (act === 'go-learn') { location.hash = '#learn'; return; }
+
+    if (act === 'pick') {
+      var q = quiz.qs[quiz.i];
+      if (q.picked >= 0) return;
+      q.picked = Number(el.getAttribute('data-i'));
+      if (q.picked === q.right) { quiz.score++; var pp = BY_ID[q.id]; if (pp) grade(pp, true); }
+      vQuiz(quiz.unit.id);
+      return;
+    }
+    if (act === 'qnext') { quiz.i++; vQuiz(quiz.unit.id); return; }
+
+    if (act === 'dl-audio') { downloadAudio(); return; }
+    if (act === 'sources') { location.hash = '#sources'; return; }
+    if (act === 'reset') {
+      if (confirm('متأكد؟ هتمسح كل التقدم والمراجعة.')) {
+        localStorage.removeItem(KEY); localStorage.removeItem('lisan.audio');
+        S = load(); queue = null; curReview = null; lesson = null; quiz = null;
+        toast('مسحنا كل حاجة'); route();
+      }
+      return;
+    }
+    if (act === 'back') { location.hash = '#me'; return; }
+  });
+
+  /* ---------------- offline audio ---------------- */
+  function downloadAudio() {
+    var urls = [], seen = {};
+    ALL.forEach(function (p) { if (p.a && !seen[p.a]) { seen[p.a] = 1; urls.push(p.a); } });
+    var note = document.getElementById('dlNote');
+    var btn = document.getElementById('dlAudio');
+    if (btn) btn.disabled = true;
+    var done = 0, total = urls.length;
+    function tick() {
+      if (note) note.textContent = 'نزّلت ' + done + ' من ' + total;
+      if (done >= total) {
+        localStorage.setItem('lisan.audio', String(total));
+        if (btn) { btn.disabled = false; btn.textContent = 'الأصوات كلها محمّلة'; }
+        toast('كل الأصوات بقت على تليفونك');
+      }
+    }
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      var sw = navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('message', function onMsg(ev) {
+        if (ev.data && ev.data.type === 'precache') {
+          done = ev.data.done; total = ev.data.total; tick();
+          if (done >= total) navigator.serviceWorker.removeEventListener('message', onMsg);
+        }
+      });
+      sw.postMessage({ type: 'precache', urls: urls });
+      return;
+    }
+    urls.forEach(function (u) {
+      fetch(u).then(function () { done++; tick(); }).catch(function () { done++; tick(); });
+    });
+  }
+
+  /* ---------------- boot ---------------- */
+  window.addEventListener('hashchange', route);
+  route();
+})();
