@@ -4,21 +4,42 @@
   var D = window.DATA;
   var KEY = 'lisan.v1';
   var DAY = 86400000;
-  var STEPS = [1, 3, 7, 14, 30, 60];
+  var STEPS = [1, 3, 7, 14, 30];
   var NEW_PER_LANG = 5;
 
   function todayNum() { return Math.floor(Date.now() / DAY); }
 
-  /* ---------------- state ---------------- */
+  /* ---------------- state ----------------
+     One record per phrase, keyed by the phrase id:
+       b = rung on the review ladder, d = the day it comes back, s = times seen, l = last day seen.
+     Anything an older build wrote is read into this shape, never thrown away. */
+  var migrated = false;
+  function num(v, def) { return (typeof v === 'number' && isFinite(v)) ? Math.floor(v) : def; }
+  function normRec(v, t) {
+    var src = (typeof v === 'number') ? { s: v } : ((v && typeof v === 'object') ? v : {});
+    var b = num(src.b, 0), d = num(src.d, t), s = num(src.s, 0), l = num(src.l, 0);
+    if (b < 0) b = 0;
+    if (b > STEPS.length - 1) b = STEPS.length - 1;
+    if (s < 0) s = 0;
+    if (l < 0) l = 0;
+    var out = { b: b, d: d, s: s, l: l };
+    if (typeof v !== 'object' || v === null || v.b !== out.b || v.d !== out.d || v.s !== out.s || v.l !== out.l) migrated = true;
+    return out;
+  }
   function load() {
     var s = {};
     try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { s = {}; }
-    var p = (s.p && typeof s.p === 'object' && !Array.isArray(s.p)) ? s.p : {};
-    var daily = (s.daily && s.daily.day === todayNum() && s.daily.n) ? s.daily : { day: todayNum(), n: { so: 0, es: 0 } };
+    var raw = (s.p && typeof s.p === 'object' && !Array.isArray(s.p)) ? s.p : {};
+    var t = todayNum();
+    var p = {};
+    Object.keys(raw).forEach(function (id) { p[id] = normRec(raw[id], t); });
+    var daily = (s.daily && s.daily.day === t && s.daily.n) ? s.daily : { day: t, n: { so: 0, es: 0 } };
     var streak = (s.streak && typeof s.streak.n === 'number') ? s.streak : { n: 0, last: 0 };
-    return { p: p, daily: daily, streak: streak, cur: s.cur || null };
+    if (s.v !== 2) migrated = true;
+    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null };
   }
   var S = load();
+  if (migrated) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   var storageOk = true;
   var storageWarned = false;
   (function probe() {
@@ -206,6 +227,18 @@
   function langTotal(lang) { var n = 0; D.langs[lang].units.forEach(function (u) { n += u.items.length; }); return n; }
   function langSeen(lang) { var n = 0; ALL.forEach(function (p) { if (p.lang === lang && S.p[p.id]) n++; }); return n; }
   function dueList() { return ALL.filter(function (p) { return S.p[p.id] && S.p[p.id].d <= todayNum(); }); }
+  function learnedCount() { return ALL.filter(function (p) { return !!S.p[p.id]; }).length; }
+  function overdueCount() {
+    var t = todayNum();
+    return ALL.filter(function (p) { return S.p[p.id] && S.p[p.id].d < t; }).length;
+  }
+  /* days until the next phrase comes back, when nothing is due now */
+  function nextDueIn() {
+    var t = todayNum(), best = null;
+    ALL.forEach(function (p) { var r = S.p[p.id]; if (!r) return; if (best === null || r.d < best) best = r.d; });
+    if (best === null) return null;
+    return Math.max(0, best - t);
+  }
   function newToday(lang) { return (S.daily.n && S.daily.n[lang]) || 0; }
   function newLeft(lang) { return Math.max(0, NEW_PER_LANG - newToday(lang)); }
 
@@ -233,11 +266,13 @@
 
   /* ---------------- audio ---------------- */
   var AU = null;
-  function play(src) {
+  var speed = 1;   /* the speed he picked this session: 1 or 0.75 */
+  function play(src, atRate) {
     if (!src) return;
     try {
       if (!AU) { AU = new Audio(); AU.preload = 'auto'; }
       if (AU.src.indexOf(src) === -1) { AU.pause(); AU.src = src; }
+      AU.playbackRate = atRate || speed;
       AU.currentTime = 0;
       var pr = AU.play();
       if (pr && pr.catch) pr.catch(function () { toast('الصوت مش راضي يشتغل'); });
@@ -245,6 +280,22 @@
         fetch(src).catch(function () {});
       }
     } catch (e) { toast('الصوت مش راضي يشتغل'); }
+  }
+  /* play button plus the slow-speed pill that sits beside it */
+  function audioRow(it) {
+    var src = esc(it.a || '');
+    var on = speed !== 1;
+    return '<div class="audio-row">' +
+      '<button class="play' + (it.a ? '' : ' off') + '" data-act="play" data-src="' + src + '" aria-label="اسمع">' + svg('play') + '</button>' +
+      '<button class="speed' + (on ? ' on' : '') + '" data-act="slow" data-src="' + src + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="اسمع على مهلك">0.75×</button>' +
+      '</div>';
+  }
+  function paintSpeed() {
+    var on = speed !== 1;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="slow"]'), function (b) {
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   }
 
   /* ---------------- helpers ---------------- */
@@ -291,6 +342,24 @@
     touchStreak();
     save();
   }
+
+  /* ---------------- grammar notes --------------
+     Keyed by unit id so the phrase data itself stays untouched. Shown once,
+     at the top of the unit it belongs to, collapsed. */
+  var GRAMMAR = {
+    'es-u2': {
+      t: 'سير ولا إستار؟',
+      b: 'سير (ser) للأصل والصفة الثابتة: Soy de Egipto = أنا من مصر. وإستار (estar) للحالة والمكان واللي بيحصل دلوقتي: Estoy bien، Estoy en casa، Estoy aprendiendo español. يعني «أنا مصري» بـ soy، لكن «أنا في البيت» أو «أنا مبسوط دلوقتي» بـ estoy.'
+    },
+    'es-u3': {
+      t: 'المذكّر والمؤنّث',
+      b: 'الجنس هنا بيمشي على الاسم والأداة والصفة مع بعض، مش على الاسم لوحده: el niño pequeño و la casa pequeña. وأغلب الكلام اللي بيخلص بـ o مذكّر واللي بيخلص بـ a مؤنّث، وفي شواذ قليلة: el día مذكّر، و la mano مؤنّثة. و la suegra معناها الحماة.'
+    },
+    'so-u3': {
+      t: 'الضمير بيلزق في آخر الكلمة',
+      b: 'في الصومالية الضمير بيلزق في آخر الكلمة بدل ما تيجي كلمة لوحدها: Hooyo = أم و Hooyaday = أمي، Aabbahay = أبويا، Qoyskaygu = عيلتي. وضمير المفعول نفس الحكاية: Waan idin jeclahay = بحبكم (idin = أنتم). وكلمات زي Waan / Waad / Wuu / Way في أول الجملة معناها أنا / أنت / هو / هي.'
+    }
+  };
 
   function nextUnit(lang) {
     var units = D.langs[lang].units;
@@ -430,13 +499,17 @@
     var long = it.t.length > 16 ? ' long' : '';
     var tip = (lesson.idx === 0 && lesson.unit.tip)
       ? '<details class="tip"><summary>شرح النطق</summary><p>' + esc(lesson.unit.tip) + '</p></details>' : '';
+    var g = GRAMMAR[lesson.unit.id];
+    var grammar = (lesson.idx === 0 && g)
+      ? '<details class="tip grammar"><summary>قاعدة: ' + esc(g.t) + '</summary><p>' + esc(g.b) + '</p></details>' : '';
     var h = '<div class="stage">' +
       '<div class="prog">' + dots + '</div>' +
       tip +
+      grammar +
       '<div class="phrase">' +
       langBadge(lesson.lang, (lesson.idx + 1) + ' من ' + lesson.unit.items.length) +
       '<div class="target' + long + '">' + esc(it.t) + '</div>' +
-      '<button class="play' + (it.a ? '' : ' off') + '" data-act="play" data-src="' + esc(it.a || '') + '" aria-label="اسمع">' + svg('play') + '</button>' +
+      audioRow(it) +
       '<div class="meaning">' + esc(it.ar) + '</div>' +
       '<div class="pron">' + esc(it.pr) + '</div>' +
       '<div class="audio-tag">' + audioTag(it) + '</div>' +
@@ -463,19 +536,29 @@
     setTab('learn');
   }
 
-  /* ----- review (mixed) ----- */
+  /* ----- review (spaced repetition) ----- */
   var queue = null, curReview = null, revealed = false, retry = {};
+  var BATCH = 20, batchLen = 0, sessionDue = 0;
 
-  function buildQueue(free) {
-    var pool;
-    if (free) {
-      pool = ALL.filter(function (p) { return S.p[p.id]; });
-      if (pool.length < 8) pool = ALL.slice();
-      pool = shuffle(pool.slice()).slice(0, 12);
-    } else {
-      pool = dueList().slice().sort(function (a, b) { return (S.p[a.id].d || 0) - (S.p[b.id].d || 0); });
-      pool = pool.slice(0, 20);
-    }
+  /* 3-10 takes the plural in Arabic, everything else the singular */
+  function jumalAr(n) { return n + ((n >= 3 && n <= 10) ? ' جمل' : ' جملة'); }
+  function daysAr(n) {
+    if (n <= 0) return 'النهاردة';
+    if (n === 1) return 'بعد يوم';
+    if (n === 2) return 'بعد يومين';
+    if (n <= 10) return 'بعد ' + n + ' أيام';
+    return 'بعد ' + n + ' يوم';
+  }
+  /* due phrases, the most overdue first */
+  function orderDue() {
+    return dueList().sort(function (a, b) {
+      var da = S.p[a.id].d, db = S.p[b.id].d;
+      if (da !== db) return da - db;
+      return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+    });
+  }
+  /* both languages take turns, each keeping its own order */
+  function interleave(pool) {
     var so = pool.filter(function (p) { return p.lang === 'so'; });
     var es = pool.filter(function (p) { return p.lang === 'es'; });
     var out = [], i = 0;
@@ -486,14 +569,32 @@
     }
     return out;
   }
+  function buildQueue(free) {
+    if (free) {
+      var any = ALL.filter(function (p) { return S.p[p.id]; });
+      if (any.length < 8) any = ALL.slice();
+      batchLen = 12;
+      return interleave(shuffle(any.slice())).slice(0, 12);
+    }
+    var due = orderDue();
+    sessionDue = due.length;
+    var out = interleave(due).slice(0, BATCH);
+    batchLen = out.length;
+    return out;
+  }
 
   function vReview() {
     if (!queue) queue = buildQueue(false);
     if (!queue.length) {
+      var nd = nextDueIn();
+      var sub;
+      if (learnedCount() === 0) sub = 'لسه ما اتعلمتش جمل. ابدأ درس جديد، وأول ما تخلص أول وحدة الجمل هتبدأ ترجعلك للمراجعة.';
+      else if (nd === null) sub = 'مفيش جمل مستنية دلوقتي. خليك مكمل دروس وهتلاقي حاجة تراجعها.';
+      else sub = 'مفيش جمل مستنية النهاردة. أقرب جملة هترجعلك ' + daysAr(nd) + '.';
       view.innerHTML = '<div class="stage center">' +
         '<div class="big-emoji">' + svg('check') + '</div>' +
         '<h1 class="title">مفيش مراجعة مستنية</h1>' +
-        '<p class="sub">كل حاجة متظبطة. تقدر تراجع أي حاجة اتعلمتها براحتك.</p>' +
+        '<p class="sub">' + sub + '</p>' +
         '<button class="btn primary" data-act="free">مراجعة حرة (خليط)</button>' +
         '<button class="btn ghost" data-act="go-learn">تعلّم جمل جديدة</button>' +
         '</div>';
@@ -502,14 +603,18 @@
     if (!curReview) { curReview = queue[0]; revealed = false; }
     var p = curReview;
     var long = p.t.length > 16 ? ' long' : '';
+    var doneNow = Math.max(0, batchLen - queue.length);
     var dots = '';
-    for (var k = 0; k < Math.min(queue.length, 8); k++) dots += '<i class="on"></i>';
+    for (var k = 0; k < batchLen; k++) dots += '<i class="' + (k < doneNow ? 'on' : '') + '"></i>';
+    var over = overdueCount();
+    var line = 'مستني النهاردة ' + jumalAr(sessionDue) + (over ? ' · منهم ' + over + ' متأخرة' : '');
     var h = '<div class="stage">' +
       '<div class="prog">' + dots + '</div>' +
+      '<div class="due-line">' + line + '</div>' +
       '<div class="phrase">' +
       langBadge(p.lang, 'فاضل ' + queue.length) +
       '<div class="target' + long + '">' + esc(p.t) + '</div>' +
-      '<button class="play' + (p.a ? '' : ' off') + '" data-act="play" data-src="' + esc(p.a || '') + '" aria-label="اسمع">' + svg('play') + '</button>' +
+      audioRow(p) +
       '<div class="reveal' + (revealed ? '' : ' off') + '" id="reveal">' +
       '<div class="meaning">' + esc(p.ar) + '</div>' +
       '<div class="pron">' + esc(p.pr) + '</div>' +
@@ -523,11 +628,35 @@
     setTab('review');
   }
 
+  /* the batch is finished: say honestly whether anything is still waiting today */
+  function vReviewDone() {
+    var left = dueList().length;
+    if (left > 0) {
+      view.innerHTML = '<div class="stage center">' +
+        '<div class="big-emoji">' + svg('check') + '</div>' +
+        '<h1 class="title">خلصت الـ' + batchLen + ' دول</h1>' +
+        '<p class="sub">فاضل ' + jumalAr(left) + ' مستنية النهاردة، منهم اللي لسه متأخرة من أيام فاتت.</p>' +
+        '<button class="btn primary" data-act="more-review">كمّل (' + left + ')</button>' +
+        '<button class="btn ghost" data-act="go-home">بس كده النهاردة</button>' +
+        '</div>';
+      setTab('review'); return;
+    }
+    var nd = nextDueIn();
+    view.innerHTML = '<div class="stage center">' +
+      '<div class="big-emoji">' + svg('check') + '</div>' +
+      '<h1 class="title">خلصت مراجعة النهاردة</h1>' +
+      '<p class="sub">مفيش جمل مستنية تاني النهاردة.' + (nd === null ? '' : ' أقرب جملة هترجعلك ' + daysAr(nd) + '.') + '</p>' +
+      '<button class="btn ghost" data-act="free">مراجعة حرة (خليط)</button>' +
+      '<button class="btn ghost" data-act="go-home">رجوع للرئيسية</button>' +
+      '</div>';
+    setTab('review');
+  }
+
   function advanceReview() {
     queue.shift();
     curReview = queue.length ? queue[0] : null;
     revealed = false;
-    if (!queue.length) queue = null;
+    if (!queue.length) { queue = null; vReviewDone(); return; }
     vReview();
   }
 
@@ -574,7 +703,7 @@
       '<div class="phrase" style="padding-bottom:6px">' +
       langBadge(quiz.lang, 'يعني إيه؟') +
       '<div class="target' + long + '">' + esc(q.prompt) + '</div>' +
-      '<button class="play' + (q.a ? '' : ' off') + '" data-act="play" data-src="' + esc(q.a || '') + '">' + svg('play') + '</button>' +
+      audioRow(q) +
       '</div>' +
       '<div class="mt">' + q.opts.map(function (o, i) {
         var cls = 'opt';
@@ -732,6 +861,13 @@
     var act = el.getAttribute('data-act');
 
     if (act === 'play') { play(el.getAttribute('data-src')); return; }
+    if (act === 'slow') {
+      /* one speed for the whole session: 0.75x while it is on, normal when it is off */
+      speed = (speed === 1) ? 0.75 : 1;
+      paintSpeed();
+      play(el.getAttribute('data-src'), speed);
+      return;
+    }
 
     if (act === 'start') {
       if (dueList().length) navigate('#review');
@@ -770,7 +906,9 @@
       else { advanceReview(); }
       return;
     }
-    if (act === 'free') { queue = buildQueue(true); return vReview(); }
+    if (act === 'free') { queue = buildQueue(true); curReview = null; revealed = false; return vReview(); }
+    if (act === 'more-review') { queue = buildQueue(false); curReview = null; revealed = false; return vReview(); }
+    if (act === 'go-home') { navigate('#home'); return; }
     if (act === 'go-learn') { navigate('#learn'); return; }
 
     if (act === 'pick') {
@@ -778,6 +916,7 @@
       if (q.picked >= 0) return;
       q.picked = Number(el.getAttribute('data-i'));
       if (q.picked === q.right) { quiz.score++; var pp = BY_ID[q.id]; if (pp) grade(pp, true); }
+      else { var pw = BY_ID[q.id]; if (pw) grade(pw, false); }
       vQuiz(quiz.unit.id);
       return;
     }
