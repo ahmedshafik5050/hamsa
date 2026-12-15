@@ -1,12 +1,23 @@
 /* Hamsa service worker — network-first shell, cache-first audio. */
-const V = 'hamsa-v23';
+const V = 'hamsa-v24';
 const AUDIO_CACHE = 'hamsa-audio';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const SHELL_FILES = new Set(['index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']);
 const NET_TIMEOUT = 3000;
 
+/* An install must build its snapshot from the network, never from the HTTP cache.
+   The host serves the shell with max-age=600, so a snapshot taken from that cache can
+   pair the new cache name with the previous app.js and leave the update bar stuck.
+   cache: 'reload' makes each shell file a network fetch. */
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)));
+  e.waitUntil((async () => {
+    const c = await caches.open(V);
+    await Promise.all(SHELL.map(async (u) => {
+      const res = await fetch(new Request(u, { cache: 'reload' }));
+      if (!res || !res.ok) throw new Error('install fetch failed: ' + u);
+      await c.put(u, res);
+    }));
+  })());
 });
 
 async function migrateAudio(oldNames) {
