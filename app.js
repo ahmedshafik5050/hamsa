@@ -36,7 +36,8 @@
     var daily = (s.daily && s.daily.day === t && s.daily.n) ? s.daily : { day: t, n: { so: 0, es: 0 } };
     var streak = (s.streak && typeof s.streak.n === 'number') ? s.streak : { n: 0, last: 0 };
     if (s.v !== 2) migrated = true;
-    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null };
+    var chal = (s.chal && typeof s.chal.day === 'number' && typeof s.chal.total === 'number') ? s.chal : null;
+    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null, chal: chal };
   }
   var S = load();
   if (migrated) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -282,10 +283,10 @@
     } catch (e) { toast('الصوت مش راضي يشتغل'); }
   }
   /* play button plus the slow-speed pill that sits beside it */
-  function audioRow(it) {
+  function audioRow(it, compact) {
     var src = esc(it.a || '');
     var on = speed !== 1;
-    return '<div class="audio-row">' +
+    return '<div class="audio-row' + (compact ? ' sm' : '') + '">' +
       '<button class="play' + (it.a ? '' : ' off') + '" data-act="play" data-src="' + src + '" aria-label="اسمع">' + svg('play') + '</button>' +
       '<button class="speed' + (on ? ' on' : '') + '" data-act="slow" data-src="' + src + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="اسمع على مهلك">0.75×</button>' +
       '</div>';
@@ -394,6 +395,9 @@
     var learnedToday = (S.daily.n.so || 0) + (S.daily.n.es || 0);
     var newLeftAll = newLeft('so') + newLeft('es');
     var h = '';
+    var lc = learnedCount();
+    var chalLabel = lc >= 5 ? 'تحدي الخمس دقايق (5 جمل)' : (lc > 0 ? 'تحدي سريع (' + jumalAr(lc) + ')' : 'تحدي الخمس دقايق');
+    var chalToday = !!(S.chal && S.chal.day === todayNum());
 
     if (S.cur && BY_ID[S.cur.id]) {
       var c = BY_ID[S.cur.id];
@@ -408,6 +412,8 @@
       '<div class="big"><b>' + due + '</b><span>جملة مستنية المراجعة</span></div>' +
       '<div class="meta">اتعلمت النهاردة ' + learnedToday + ' · فاضل ' + newLeftAll + ' جملة جديدة</div>' +
       '<button class="btn primary" data-act="start">' + (due > 0 ? 'ابدأ المراجعة' : 'ابدأ درس جديد') + '</button>' +
+      '<button class="btn ghost" data-act="daily">' + chalLabel + '</button>' +
+      (chalToday ? '<div class="note mt">آخر تحدي النهاردة: عرفت ' + S.chal.right + ' من ' + S.chal.total + '</div>' : '') +
       '</div>';
     h += '<div id="homeInstallSlot">' + homeInstallHTML() + '</div>';
 
@@ -468,6 +474,7 @@
 
   /* ----- lesson ----- */
   var lesson = null;
+  var gOpen = {};   /* unit id -> the rule is open, kept while he moves through the unit */
 
   function findUnit(unitId) {
     var res = null;
@@ -500,8 +507,9 @@
     var tip = (lesson.idx === 0 && lesson.unit.tip)
       ? '<details class="tip"><summary>شرح النطق</summary><p>' + esc(lesson.unit.tip) + '</p></details>' : '';
     var g = GRAMMAR[lesson.unit.id];
-    var grammar = (lesson.idx === 0 && g)
-      ? '<details class="tip grammar"><summary>قاعدة: ' + esc(g.t) + '</summary><p>' + esc(g.b) + '</p></details>' : '';
+    var grammar = g
+      ? '<details class="tip grammar" data-unit="' + esc(lesson.unit.id) + '"' + (gOpen[lesson.unit.id] ? ' open' : '') + '>' +
+        '<summary>قاعدة: ' + esc(g.t) + '</summary><p>' + esc(g.b) + '</p></details>' : '';
     var h = '<div class="stage">' +
       '<div class="prog">' + dots + '</div>' +
       tip +
@@ -530,6 +538,7 @@
       '<h1 class="title">خلصت «' + esc(u.title) + '»</h1>' +
       '<p class="sub">' + u.items.length + ' جملة. اختبار سريع يسجّل تقدمك أكتر.</p>' +
       '<button class="btn primary" data-act="quiz">اختبار سريع (5 أسئلة)</button>' +
+      '<button class="btn ghost" data-act="write">تمرين كتابة (5 جمل)</button>' +
       '<button class="btn ghost" data-act="back-units">رجوع للوحدات</button>' +
       '</div>';
     view.innerHTML = h;
@@ -719,6 +728,200 @@
     setTab('learn');
   }
 
+  /* ----- writing exercise ----- */
+  var write = null;
+
+  function wordsOf(s) { return String(s).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean); }
+  function nw(w) { return w.toLowerCase().replace(/[¿?¡!.,;:"'«»()\-–—]/g, ''); }
+  function noAcc(s) {
+    s = String(s);
+    if (s.normalize) return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return s.replace(/[áàäâãéèëêíìïîóòöôõúùüûñç]/g, function (c) {
+      return ({ 'á': 'a', 'à': 'a', 'ä': 'a', 'â': 'a', 'ã': 'a', 'é': 'e', 'è': 'e', 'ë': 'e', 'ê': 'e', 'í': 'i', 'ì': 'i', 'ï': 'i', 'î': 'i', 'ó': 'o', 'ò': 'o', 'ö': 'o', 'ô': 'o', 'õ': 'o', 'ú': 'u', 'ù': 'u', 'ü': 'u', 'û': 'u', 'ñ': 'n', 'ç': 'c' })[c] || c;
+    });
+  }
+  /* what he typed and the answer, compared without case, punctuation or extra spaces */
+  function keyOf(s) { return wordsOf(s).map(nw).join(' '); }
+  /* same, with accents folded, so an accent never fails a correct answer */
+  function looseOf(s) { return wordsOf(s).map(function (w) { return noAcc(nw(w)); }).join(' '); }
+  /* which words of the answer he got right, so a near miss can show the difference */
+  function wordDiff(user, right) {
+    var u = wordsOf(user).map(function (w) { return noAcc(nw(w)); });
+    var r = wordsOf(right);
+    var rk = r.map(function (w) { return noAcc(nw(w)); });
+    var m = u.length, n = rk.length, i, j;
+    var dp = [];
+    for (i = 0; i <= m; i++) { var row = []; for (j = 0; j <= n; j++) row.push(0); dp.push(row); }
+    for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) dp[i][j] = (u[i - 1] === rk[j - 1]) ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+    var mark = [];
+    for (j = 0; j < n; j++) mark.push(false);
+    i = m; j = n;
+    while (i > 0 && j > 0) {
+      if (u[i - 1] === rk[j - 1]) { mark[j - 1] = true; i--; j--; }
+      else if (dp[i - 1][j] >= dp[i][j - 1]) i--; else j--;
+    }
+    var matched = 0;
+    for (j = 0; j < n; j++) if (mark[j]) matched++;
+    return { words: r, mark: mark, matched: matched, total: n };
+  }
+  function lev(a, b) {
+    a = String(a); b = String(b);
+    var m = a.length, n = b.length, i, j, prev = [], cur = [];
+    for (j = 0; j <= n; j++) prev.push(j);
+    for (i = 1; i <= m; i++) {
+      cur = [i];
+      for (j = 1; j <= n; j++) cur.push(Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+      prev = cur;
+    }
+    return prev[n];
+  }
+  function checkWrite(typed, right) {
+    if (keyOf(typed) === keyOf(right)) return { kind: 'exact', typed: typed };
+    if (looseOf(typed) === looseOf(right)) return { kind: 'accent', typed: typed };
+    var d = wordDiff(typed, right);
+    /* anything partly right counts as a near miss, so he sees what differed instead of a bare "wrong" */
+    var near = d.matched >= 1;
+    if (!near) {
+      /* nothing matched word for word: check the closest word, so a typo is still a near miss */
+      var uw = wordsOf(typed).map(function (w) { return noAcc(nw(w)); });
+      var rw = d.words.map(function (w) { return noAcc(nw(w)); });
+      var best = 99;
+      uw.forEach(function (a) {
+        rw.forEach(function (b) {
+          if (!b) return;
+          var dist = lev(a, b);
+          if (dist <= Math.max(1, Math.floor(b.length * 0.3)) && dist < best) best = dist;
+        });
+      });
+      near = best < 99;
+    }
+    return { kind: near ? 'near' : 'wrong', typed: typed, diff: d };
+  }
+  function feedbackHTML(res, it) {
+    if (!res) return '';
+    if (res.kind === 'exact') return '<div class="write-fb ok"><b>صح</b>الجملة مظبوطة.</div>';
+    if (res.kind === 'accent') return '<div class="write-fb ok"><b>صح</b>إجابتك صح. بس شكل الحروف (الأكسنت) مش مظبوط، والصح: <span class="correct-line">' + esc(it.t) + '</span></div>';
+    var d = res.diff;
+    var marked = d.words.map(function (w, i) { return d.mark[i] ? esc(w) : '<mark>' + esc(w) + '</mark>'; }).join(' ');
+    var near = res.kind === 'near';
+    return '<div class="write-fb ' + (near ? 'near' : 'bad') + '">' +
+      '<b>' + (near ? 'قريب' : 'مش صح') + '</b>' + (near ? 'اللي بالأحمر هو اللي اختلف.' : 'دي الجملة الصح.') +
+      '<span class="correct-line">' + marked + '</span>' +
+      '<span class="you-wrote">انت كتبت: ' + esc(res.typed || '—') + '</span></div>';
+  }
+
+  function buildWrite(unitId) {
+    var f = findUnit(unitId);
+    if (!f) return null;
+    var clean = f.unit.items.filter(function (it) { return it.t.indexOf('…') === -1; });
+    var pool = clean.length >= 3 ? clean : f.unit.items;
+    return { lang: f.lang, unit: f.unit, items: shuffle(pool.slice()).slice(0, Math.min(5, pool.length)), i: 0, right: 0, res: null, hint: false };
+  }
+
+  function vWrite(unitId) {
+    if (!write || write.unit.id !== unitId) write = buildWrite(unitId);
+    if (!write) { navigate('#learn'); return; }
+    if (write.i >= write.items.length) return vWriteEnd();
+    var it = write.items[write.i];
+    var dots = '';
+    for (var i = 0; i < write.items.length; i++) dots += '<i class="' + (i < write.i ? 'on' : '') + '"></i>';
+    var h = '<div class="stage write-stage">' +
+      '<div class="prog">' + dots + '</div>' +
+      '<div class="phrase">' +
+      langBadge(write.lang, 'اكتب الجملة') +
+      '<div class="meaning w-meaning">' + esc(it.ar) + '</div>' +
+      '<div class="pron">' + (write.hint ? esc(it.pr) : 'لو النطق وقف قدامك، دوس «تلميح»') + '</div>' +
+      audioRow(it) +
+      '</div>' +
+      '<input class="write-in" id="wIn" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="اكتب الجملة هنا" value="' + (write.res ? esc(write.res.typed) : '') + '"' + (write.res ? ' disabled' : '') + '>' +
+      feedbackHTML(write.res, it) +
+      (write.res
+        ? '<button class="btn primary mt" data-act="w-next">اللي بعده</button>'
+        : '<div class="row mt"><button class="btn ghost" data-act="w-hint">تلميح</button><button class="btn primary" data-act="w-check">صحّح</button></div>') +
+      '</div>';
+    view.innerHTML = h;
+    setTab('learn');
+    var inp = document.getElementById('wIn');
+    if (inp) {
+      if (!write.res) {
+        inp.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); var b = document.querySelector('[data-act="w-check"]'); if (b) b.click(); }
+        });
+        try { inp.focus(); } catch (e) {}
+      }
+    }
+  }
+
+  function vWriteEnd() {
+    var n = write.items.length, r = write.right;
+    var h = '<div class="stage center">' +
+      '<div class="big-emoji">' + svg('check') + '</div>' +
+      '<h1 class="title">خلصت التمرين</h1>' +
+      '<p class="sub">كتبت ' + r + ' من ' + n + ' صح. اللي كتبته صح طلع خطوة في المراجعة، واللي غلطت فيه رجع للبداية.</p>' +
+      '<button class="btn primary" data-act="w-again">جرّب تاني</button>' +
+      '<button class="btn ghost" data-act="back-units">رجوع للوحدات</button>' +
+      '</div>';
+    view.innerHTML = h;
+    setTab('learn');
+  }
+
+  /* ----- five-minute daily challenge: five phrases, one screen ----- */
+  var chal = null;
+
+  function buildChal() {
+    var learned = ALL.filter(function (p) { return S.p[p.id]; });
+    /* whatever is most overdue comes first, then the rest of what he has learned */
+    var pool = learned.slice().sort(function (a, b) { return (S.p[a.id].d || 0) - (S.p[b.id].d || 0); });
+    return { items: interleave(pool).slice(0, 5).map(function (p) { return { id: p.id, ans: 0 }; }) };
+  }
+  function chalAnswered() { return chal ? chal.items.filter(function (x) { return x.ans !== 0; }).length : 0; }
+  function chalRight() { return chal ? chal.items.filter(function (x) { return x.ans === 1; }).length : 0; }
+  function chalSummary(r, n) {
+    if (r === n) return 'كلهم صح. الجمل دي طلعت خطوة في المراجعة، وهترجعلك بعد وقت أطول.';
+    if (r === 0) return 'ولا واحدة. كلهم رجعوا للبداية وهيرجعولك النهاردة في المراجعة.';
+    if (n - r === 1) return 'الجملة اللي مش عارفها رجعت للبداية وهترجعلك النهاردة في المراجعة.';
+    return 'الـ' + (n - r) + ' اللي مش عارفهم رجعوا للبداية، وهيرجعولك النهاردة في المراجعة.';
+  }
+
+  function vDaily() {
+    if (learnedCount() === 0) {
+      view.innerHTML = '<div class="stage center">' +
+        '<div class="big-emoji">' + svg('book') + '</div>' +
+        '<h1 class="title">لسه ما اتعلمتش جمل</h1>' +
+        '<p class="sub">التحدي بيجيب خمس جمل من اللي اتعلمتهم. ابدأ درس الأول وارجعله.</p>' +
+        '<button class="btn primary" data-act="go-learn">تعلّم جمل جديدة</button>' +
+        '</div>';
+      setTab('home'); return;
+    }
+    if (!chal) chal = buildChal();
+    var total = chal.items.length, answered = chalAnswered(), right = chalRight();
+    var h = '<h1 class="title">تحدي الخمس دقايق</h1>' +
+      '<p class="sub">' + total + ' جمل من اللي اتعلمتهم. اسمع الجملة وقول معناها لنفسك، وبعدين دوس.</p>';
+    if (answered === total) {
+      h += '<div class="card flat ch-done-card"><b>عرفت ' + right + ' من ' + total + '</b>' +
+        '<p>' + chalSummary(right, total) + '</p>' +
+        '<button class="btn primary mt" data-act="ch-done">تمام</button>' +
+        '<button class="btn ghost" data-act="ch-again">جرّب تاني</button></div>';
+    }
+    chal.items.forEach(function (row) {
+      var p = BY_ID[row.id];
+      if (!p) return;
+      h += '<div class="ch-row">' +
+        '<div class="ch-t">' + esc(p.t) + '</div>' +
+        '<div class="ch-line">' +
+        '<span class="badge ' + p.lang + '"><b class="code">' + (p.lang === 'so' ? 'SO' : 'ES') + '</b></span>' +
+        audioRow(p, true) +
+        '</div>' +
+        (row.ans === 0
+          ? '<div class="ch-acts"><button class="btn hard" data-act="ch-hard" data-id="' + esc(p.id) + '">صعبة</button><button class="btn good" data-act="ch-good" data-id="' + esc(p.id) + '">عرفتها</button></div>'
+          : '<div class="ch-state">' + (row.ans === 1 ? '✓ عرفتها' : '✗ صعبة') + ' · ' + esc(p.ar) + '</div>') +
+        '</div>';
+    });
+    view.innerHTML = h;
+    setTab('home');
+    if (answered === total) window.scrollTo(0, 0);
+  }
+
   /* ----- progress ----- */
   function vMe() {
     var learned = ALL.filter(function (p) { return S.p[p.id]; }).length;
@@ -828,7 +1031,7 @@
     }
     /* a lesson or a quiz is the leaf of the tab: opening it from the unit list
        replaces the list in history, so back lands on the tab, not the list */
-    if ((to === 'lesson' || to === 'quiz') && from === 'units') { hReplace(hash); return; }
+    if ((to === 'lesson' || to === 'quiz' || to === 'write') && from === 'units') { hReplace(hash); return; }
     hPush(hash);
   }
   function goUp(hash) { hReplace(hash); }
@@ -848,11 +1051,20 @@
     if (name === 'units') return vUnits(arg);
     if (name === 'lesson') return vLesson(arg);
     if (name === 'quiz') return vQuiz(arg);
+    if (name === 'write') return vWrite(arg);
+    if (name === 'daily') return vDaily();
     if (name === 'review') { if (!queue) queue = buildQueue(false); return vReview(); }
     if (name === 'me') return vMe();
     if (name === 'sources') return vSources();
     return vHome();
   }
+
+  document.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (d && d.getAttribute && d.classList && d.classList.contains('grammar')) {
+      gOpen[d.getAttribute('data-unit')] = !!d.open;
+    }
+  }, true);
 
   /* ---------------- actions ---------------- */
   document.addEventListener('click', function (e) {
@@ -890,8 +1102,8 @@
     }
     if (act === 'quiz') { var lid = lesson.unit.id; navigate('#quiz/' + lid); return; }
     if (act === 'back-units') {
-      var bl = (lesson && lesson.lang) || (quiz && quiz.lang) || 'so';
-      lesson = null; quiz = null;
+      var bl = (lesson && lesson.lang) || (quiz && quiz.lang) || (write && write.lang) || 'so';
+      lesson = null; quiz = null; write = null;
       goUp('#units/' + bl); return;
     }
     if (act === 'retry-quiz') { var qu = quiz.unit.id; quiz = null; vQuiz(qu); return; }
@@ -921,6 +1133,44 @@
       return;
     }
     if (act === 'qnext') { quiz.i++; vQuiz(quiz.unit.id); return; }
+
+    if (act === 'write') { var wid = lesson.unit.id; navigate('#write/' + wid); return; }
+    if (act === 'w-check') {
+      var winp = document.getElementById('wIn');
+      if (!winp) return;
+      if (!String(winp.value).trim()) { toast('اكتب الجملة الأول'); return; }
+      var wit = write.items[write.i];
+      var wres = checkWrite(winp.value, wit.t);
+      write.res = wres;
+      var wok = (wres.kind === 'exact' || wres.kind === 'accent');
+      var wp = BY_ID[wit.id];
+      if (wp) grade(wp, wok);
+      if (wok) write.right++;
+      vWrite(write.unit.id);
+      return;
+    }
+    if (act === 'w-hint') { write.hint = true; vWrite(write.unit.id); return; }
+    if (act === 'w-next') { write.i++; write.res = null; write.hint = false; vWrite(write.unit.id); return; }
+    if (act === 'w-again') { var wu = write.unit.id; write = buildWrite(wu); vWrite(wu); return; }
+
+    if (act === 'daily') { chal = null; navigate('#daily'); return; }
+    if (act === 'ch-good' || act === 'ch-hard') {
+      var cid = el.getAttribute('data-id');
+      var crow = null;
+      if (chal) chal.items.forEach(function (x) { if (x.id === cid) crow = x; });
+      if (!crow || crow.ans !== 0) return;
+      crow.ans = (act === 'ch-good') ? 1 : 2;
+      var cp = BY_ID[cid];
+      if (cp) grade(cp, crow.ans === 1);
+      if (chalAnswered() === chal.items.length) {
+        S.chal = { day: todayNum(), right: chalRight(), total: chal.items.length };
+        save();
+      }
+      vDaily();
+      return;
+    }
+    if (act === 'ch-done') { chal = null; navigate('#home'); return; }
+    if (act === 'ch-again') { chal = buildChal(); vDaily(); return; }
 
     if (act === 'dl-audio') { downloadAudio(); return; }
     if (act === 'sources') { navigate('#sources'); return; }
@@ -958,7 +1208,7 @@
     if (act === 'reset') {
       if (confirm('متأكد؟ هتمسح كل التقدم والمراجعة.')) {
         localStorage.removeItem(KEY); localStorage.removeItem('lisan.audio');
-        S = load(); queue = null; curReview = null; lesson = null; quiz = null;
+        S = load(); queue = null; curReview = null; lesson = null; quiz = null; write = null; chal = null;
         toast('مسحنا كل حاجة'); route();
       }
       return;

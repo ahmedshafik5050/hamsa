@@ -324,3 +324,39 @@ details.tip.grammar{border-color:#3a3320; background:#181610}
 details.tip.grammar summary{color:#d9c9a4}
 details.tip.grammar summary:before{color:#fbbf24}
 
+/* ---------- writing exercise ---------- */
+.w-meaning{font-size:26px; margin:0 0 2px}
+.write-stage{min-height:auto}
+.write-stage .phrase{flex:0 0 auto; padding:10px 0 0}
+.write-in{
+  width:100%; min-height:56px; margin-top:14px; padding:12px 14px;
+  border-radius:14px; border:1px solid var(--line); background:#0f1620; color:var(--tx);
+  font:inherit; font-size:19px; direction:ltr; text-align:left;
+}
+.write-in:focus{outline:none; border-color:var(--teal); box-shadow:0 0 0 3px rgba(45,212,191,.15)}
+.write-in:disabled{opacity:.75}
+.write-fb{margin-top:12px; border-radius:14px; padding:12px 14px; font-size:14.5px; line-height:1.8}
+.write-fb b{display:block; font-size:15.5px; margin-bottom:4px}
+.write-fb.ok{background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.42); color:#a7f3d0}
+.write-fb.near{background:rgba(251,191,36,.1); border:1px solid rgba(251,191,36,.42); color:#fde68a}
+.write-fb.bad{background:rgba(248,113,113,.1); border:1px solid rgba(248,113,113,.42); color:#fecaca}
+.correct-line{display:block; direction:ltr; text-align:left; font-size:19px; font-weight:700; margin-top:8px; color:#fff; word-break:break-word}
+.correct-line mark{background:rgba(248,113,113,.3); color:#fff; border-radius:5px; padding:0 4px}
+.you-wrote{display:block; direction:ltr; text-align:left; font-size:14.5px; color:#c9d3df; margin-top:6px; word-break:break-word}
+
+/* ---------- daily challenge ---------- */
+.ch-row{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin-bottom:10px}
+.ch-t{direction:ltr; unicode-bidi:isolate; font-size:22px; font-weight:800; margin:8px 0 0; word-break:break-word}
+.ch-acts{display:flex; gap:8px; margin-top:10px}
+.ch-acts .btn{flex:1; min-height:46px; margin:0; font-size:15px}
+.ch-state{font-size:13.5px; color:var(--mut); margin-top:10px}
+.ch-line{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px}
+.ch-line .audio-row{margin:0}
+.ch-line .badge{margin-bottom:0}
+.ch-done-card{border-color:rgba(45,212,191,.45)}
+.audio-row.sm{gap:10px; margin:10px 0 0; justify-content:flex-start}
+.audio-row.sm .play{width:46px; height:46px}
+.audio-row.sm .play svg{width:22px; height:22px}
+.audio-row.sm .speed{min-height:40px; min-width:58px; font-size:13px}
+
+
