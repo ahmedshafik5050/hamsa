@@ -292,8 +292,10 @@
     bar.className = 'upd';
     bar.id = 'updBar';
     bar.hidden = true;
-    bar.innerHTML = '<div class="upd-row"><span class="upd-t"></span>' +
-      '<button class="btn small upd-b" data-act="upd-apply"></button>' +
+    bar.innerHTML = '<div class="upd-row">' +
+      '<span class="upd-ic" aria-hidden="true">' + svg('review') + '</span>' +
+      '<span class="upd-t"></span>' +
+      '<button class="btn primary upd-b" data-act="upd-apply"></button>' +
       '<button class="upd-x" type="button" data-act="upd-hide">' + svg('close') + '</button></div>';
     document.body.insertBefore(bar, document.body.firstChild);
     paintUpdBar();
