@@ -1,19 +1,36 @@
 {
-  "name": "همسة — إسباني وصومالي",
-  "short_name": "همسة",
-  "description": "تعلّم الإسباني والصومالي بكلام يومي، بشرح نطق بالعربي، ويشتغل من غير نت.",
-  "lang": "ar",
-  "dir": "rtl",
+  "name": "Hamsa — Spanish & Somali",
+  "short_name": "Hamsa",
+  "description": "Hamsa: a simple app for learning Spanish and Somali with everyday phrases, an Arabic or English interface, and offline audio.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0d1117",
   "theme_color": "#0d1117",
-  "categories": ["education"],
+  "categories": [
+    "education"
+  ],
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

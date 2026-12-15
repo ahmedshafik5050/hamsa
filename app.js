@@ -11,7 +11,8 @@
 
   /* ---------------- state ----------------
      One record per phrase, keyed by the phrase id:
-       b = rung on the review ladder, d = the day it comes back, s = times seen, l = last day seen.
+       b = rung on the review ladder, d = the day it comes back, s = times seen, l = last day seen,
+       m = mastered, true only after a correct 30-day review, and false again after any wrong one.
      Anything an older build wrote is read into this shape, never thrown away. */
   var migrated = false;
   function num(v, def) { return (typeof v === 'number' && isFinite(v)) ? Math.floor(v) : def; }
@@ -22,8 +23,10 @@
     if (b > STEPS.length - 1) b = STEPS.length - 1;
     if (s < 0) s = 0;
     if (l < 0) l = 0;
-    var out = { b: b, d: d, s: s, l: l };
-    if (typeof v !== 'object' || v === null || v.b !== out.b || v.d !== out.d || v.s !== out.s || v.l !== out.l) migrated = true;
+    /* mastery is never inferred from the rung: an older build could not record whether the
+       30-day review was passed, so an old b=4 comes in as not mastered and earns it there */
+    var out = { b: b, d: d, s: s, l: l, m: (src.m === true) };
+    if (typeof v !== 'object' || v === null || v.b !== out.b || v.d !== out.d || v.s !== out.s || v.l !== out.l || v.m !== out.m) migrated = true;
     return out;
   }
   function load() {
@@ -35,10 +38,10 @@
     Object.keys(raw).forEach(function (id) { p[id] = normRec(raw[id], t); });
     var daily = (s.daily && s.daily.day === t && s.daily.n) ? s.daily : { day: t, n: { so: 0, es: 0 } };
     var streak = (s.streak && typeof s.streak.n === 'number') ? s.streak : { n: 0, last: 0 };
-    if (s.v !== 2) migrated = true;
+    if (s.v !== 3) migrated = true;
     var chal = (s.chal && typeof s.chal.day === 'number' && typeof s.chal.total === 'number') ? s.chal : null;
     var lib = (s.lib && typeof s.lib === 'object' && !Array.isArray(s.lib)) ? s.lib : {};
-    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null, chal: chal, lib: lib, lang: normLang(s.lang) };
+    return { v: 3, p: p, daily: daily, streak: streak, cur: s.cur || null, chal: chal, lib: lib, lang: normLang(s.lang) };
   }
   var S = load();
   if (migrated) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -366,30 +369,46 @@
     LANGS.push(lang);
     L.units.forEach(function (u, ui) {
       u.items.forEach(function (it, i) {
-        var rec = { id: it.id, t: it.t, ar: it.ar, en: it.en, pr: it.pr, a: it.a, h: it.h, hp: it.hp, lang: lang, unitId: u.id, unitTitle: u.title, ui: ui, idx: i, lib: !!u.lib };
+        var rec = { id: it.id, t: it.t, ar: it.ar, en: it.en, note: it.note, noteEn: it.noteEn, pr: it.pr, a: it.a, h: it.h, hp: it.hp, lang: lang, unitId: u.id, unitTitle: u.title, ui: ui, idx: i, lib: !!u.lib };
         ALL.push(rec); BY_ID[it.id] = rec;
       });
     });
   });
+  migrateLibrary();
   /* the library (unit 16) is extra recordings, not part of the course: it counts
      only once he adds a phrase to his learning */
   function learnList() { return ALL.filter(function (p) { return !p.lib || (S.lib && S.lib[p.id]); }); }
   function libList() { return ALL.filter(function (p) { return !!p.lib; }); }
+  /* Old builds wrote a progress record the moment a library phrase was added. Those records
+     are kept: a phrase he actually studied stays in his list and in review. A record that was
+     only ever an add (s = 0, never shown) leaves the ladder and waits in the list instead. */
+  function migrateLibrary() {
+    var changed = false;
+    Object.keys(S.p).forEach(function (id) {
+      var p = BY_ID[id];
+      if (!p || !p.lib) return;
+      if (!S.lib[id]) { S.lib[id] = 1; changed = true; }
+      if ((S.p[id].s || 0) < 1) { delete S.p[id]; changed = true; }
+    });
+    if (changed) save();
+  }
   function langUnits(lang) { return D.langs[lang].units.filter(function (u) { return !u.lib; }); }
   function langTotal(lang) { var n = 0; learnList().forEach(function (p) { if (p.lang === lang) n++; }); return n; }
-  function langSeen(lang) { var n = 0; learnList().forEach(function (p) { if (p.lang === lang && S.p[p.id]) n++; }); return n; }
-  function dueList() { return learnList().filter(function (p) { return S.p[p.id] && S.p[p.id].d <= todayNum(); }); }
-  function learnedCount() { return learnList().filter(function (p) { return !!S.p[p.id]; }).length; }
-  /* mastered = came back correctly through the last rung, so the 30-day review is booked */
-  function masteredCount() { return learnList().filter(function (p) { var r = S.p[p.id]; return r && r.b >= STEPS.length - 1; }).length; }
+  function langSeen(lang) { var n = 0; learnList().forEach(function (p) { if (p.lang === lang && started(p.id)) n++; }); return n; }
+  /* a phrase is started once it has been shown: adding it to the list is not starting it */
+  function started(id) { var r = S.p[id]; return !!(r && (r.s || 0) > 0); }
+  function dueList() { return learnList().filter(function (p) { return started(p.id) && S.p[p.id].d <= todayNum(); }); }
+  function learnedCount() { return learnList().filter(function (p) { return started(p.id); }).length; }
+  /* mastered = answered correctly at the 30-day review, not merely booked for it */
+  function masteredCount() { return learnList().filter(function (p) { var r = S.p[p.id]; return !!(r && r.m); }).length; }
   function overdueCount() {
     var t = todayNum();
-    return learnList().filter(function (p) { return S.p[p.id] && S.p[p.id].d < t; }).length;
+    return learnList().filter(function (p) { return started(p.id) && S.p[p.id].d < t; }).length;
   }
   /* days until the next phrase comes back, when nothing is due now */
   function nextDueIn() {
     var t = todayNum(), best = null;
-    learnList().forEach(function (p) { var r = S.p[p.id]; if (!r) return; if (best === null || r.d < best) best = r.d; });
+    learnList().forEach(function (p) { var r = S.p[p.id]; if (!started(p.id)) return; if (best === null || r.d < best) best = r.d; });
     if (best === null) return null;
     return Math.max(0, best - t);
   }
@@ -488,11 +507,25 @@
       save();
     } else { rec.s = (rec.s || 0) + 1; rec.l = t; save(); }
   }
+  /* only a scheduled review moves a phrase along the ladder. The unit quiz, the writing
+     exercise and the daily challenge are practice: they score, they never call this. */
   function grade(p, good) {
     var t = todayNum();
-    var rec = S.p[p.id] || { b: 0, d: t, s: 0, l: t };
-    if (good) { rec.b = Math.min((rec.b || 0) + 1, STEPS.length - 1); rec.d = t + STEPS[rec.b]; }
-    else { rec.b = 0; rec.d = t; }
+    var rec = S.p[p.id];
+    if (!rec || (rec.s || 0) < 1) return;
+    var last = STEPS.length - 1;
+    if (good) {
+      if ((rec.b || 0) >= last) {
+        /* the 30-day review itself: this is what makes a phrase mastered */
+        rec.m = true;
+        rec.d = t + STEPS[last];
+      } else {
+        rec.b = (rec.b || 0) + 1;
+        rec.d = t + STEPS[rec.b];
+      }
+    } else {
+      rec.b = 0; rec.d = t; rec.m = false;
+    }
     rec.l = t; rec.s = (rec.s || 0) + 1;
     S.p[p.id] = rec;
     touchStreak();
@@ -511,19 +544,83 @@
     EN_UNITS[p + '-hx'] = 'Extra human recordings';
   });
   var HX_TIP = 'Phrases from the older version that have a real human recording and are not part of the lessons.';
-  var ES_H_TIP = 'H is always silent in Spanish: Hola sounds like «ola». J comes from the throat like the Arabic kh: ojo.';
+  /* The English sound sheet. Every sound is an IPA symbol, a description of where it is
+     made, and a word from the course to play, so nothing here assumes a knowledge of
+     Arabic letters. The Arabic sound sheet is untouched and stays in the Arabic interface. */
+  var EN_SOUNDS = {
+    'so-u1': {
+      lead: 'Somali is written with letters that stand for sounds English does not have. Each line gives the IPA symbol, where the sound is made, and a word from the course you can play.',
+      rows: [
+        { s: 'c', ipa: '/ʕ/', d: 'A voiced sound from low in the throat. Narrow the throat as you say «ah» and let the voice come through there. English has nothing like it, so lean on the vowel around it.', ex: 'so-caano' },
+        { s: 'x', ipa: '/ħ/', d: 'The same place in the throat with no voice: a hard, breathy h pushed from low down, rougher than the h in «house».', ex: 'so-xanuun' },
+        { s: 'q', ipa: '/q/', d: 'A k made at the very back of the mouth, the back of the tongue against the soft palate. Deeper and harder than the English k, and it never softens.', ex: 'so-qoys' },
+        { s: 'dh', ipa: '/ɖ/ (a retroflex d)', d: 'One sound, not a d plus an h: a d with the tongue tip curled a little way back, which makes it heavier and darker than the English d.', ex: 'so-dhow' },
+        { s: 'aa ee ii oo uu', ipa: '/aː eː iː oː uː/ (long)', d: 'A doubled vowel is held about twice as long as a single one, and the length carries meaning: dal is «country» and daal is «tired».', ex: 'so-daahsan' }
+      ]
+    },
+    'so-u14': {
+      lead: 'The sounds from the first unit in one line: c is /ʕ/, a voiced sound from deep in the throat; x is /ħ/, a hard breathy h from the same place; q is /q/, a k from the back of the mouth; and a doubled vowel is simply held longer.',
+      rows: [
+        { s: 'c', ipa: '/ʕ/', d: 'Voiced, low in the throat, with no English equivalent.', ex: 'so-caano' },
+        { s: 'x', ipa: '/ħ/', d: 'Voiceless, the same place, a hard breathy h.', ex: 'so-xanuun' }
+      ]
+    },
+    'es-u1': {
+      lead: 'Two Spanish letters do not behave the way an English reader expects.',
+      rows: [
+        { s: 'h', ipa: '/∅/', d: 'Always silent: Hola is said «ola», with no h at all.', ex: 'es-hola' },
+        { s: 'j', ipa: '/x/', d: 'A rasping sound from the back of the throat, like the ch in the Scottish «loch» or the German «Bach». Never the English j.', ex: 'es-lejos' }
+      ]
+    },
+    'es-u5': {
+      lead: 'In much of central and northern Spain, c before e or i and z are said like the th in «think». In southern Spain and the Canary Islands they are said like s, and Latin America uses s throughout. This course uses the th pronunciation.',
+      rows: [
+        { s: 'c (before e, i)', ipa: '/θ/', d: 'The voiceless th of «think», the tongue lightly between the teeth.', ex: 'es-cinco' },
+        { s: 'z', ipa: '/θ/', d: 'The same sound, at the end of a word or before a vowel.', ex: 'es-diez' },
+        { s: 'c (before a, o, u)', ipa: '/k/', d: 'A plain k, as in English «cat».', ex: 'es-el-camarero' }
+      ]
+    },
+    'es-u14': {
+      lead: 'H is always silent in Spanish (Hola is «ola»), and j is the rasping /x/ from the back of the throat, as in «lejos».',
+      rows: [
+        { s: 'h', ipa: '/∅/', d: 'Silent.', ex: 'es-hola' },
+        { s: 'j', ipa: '/x/', d: 'Like the ch in the Scottish «loch».', ex: 'es-lejos' }
+      ]
+    }
+  };
   var EN_TIPS = {
-    'so-u1': 'In Somali, C sounds like the Arabic ʿayn (Caano), X like a hard h (Xaaji), and Q like a deep q from the throat. Long vowels are their own thing: aa, ee, ii, oo, uu are written with a double letter and held longer than a short vowel, and length changes the meaning — caano (aa), wiil (ii), buug (uu), and the pair dal (country) and daal (tired). DH is a Somali d: say d, but lift the tip of the tongue and pull it a little back toward the roof of the mouth. It is not the Arabic th or d sounds.',
     'so-u3': 'Possession in Somali comes as a suffix on the end of the word: Hooyo = mother, Hooyaday = my mother (-day). Guri = house, Gurigayga = my house.',
     'so-u5': 'Watch the doubled consonant in Saddex (three) and Siddeed (eight): the repeated dd presses and holds the sound.',
-    'so-u14': 'In Somali, C sounds like the Arabic ʿayn (Caano), X like a hard h (Xaaji), and Q like a deep q from the throat. A doubled letter such as aa simply holds the sound longer.',
     'so-hx': HX_TIP,
-    'es-u1': ES_H_TIP,
     'es-u3': 'El for masculine nouns and la for feminine ones: el padre (father), la madre (mother). Mi means «my»: mi madre = my mother.',
-    'es-u5': 'In Spain, C before E or I sounds like «th» in «think», and Z does too: cinco, gracias. C before A, O or U is a hard k: casa. Latin America says «s» for both; this app follows Spain.',
-    'es-u14': ES_H_TIP,
     'es-hx': HX_TIP
   };
+  function soundRowsHTML(rows) {
+    return '<div class="snd-list">' + rows.map(function (r) {
+      var ex = BY_ID[r.ex];
+      var word = ex ? ex.t : '';
+      var src = ex ? (ex.a || '') : '';
+      return '<div class="snd">' +
+        '<span class="snd-s">' + esc(r.s) + '</span>' +
+        '<span class="snd-ipa">' + esc(r.ipa) + '</span>' +
+        '<span class="snd-d">' + esc(r.d) + '</span>' +
+        (src ? '<button class="snd-ex" data-act="play" data-src="' + esc(src) + '">' + svg('play', 'tiny') + esc(word) + '</button>' : '') +
+        '</div>';
+    }).join('') + '</div>';
+  }
+  /* the panel body: the Arabic tip as written, or the English sheet */
+  function tipHTML(u) {
+    if (LANG !== 'en') return u.tip ? '<p>' + esc(u.tip) + '</p>' : '';
+    var snd = EN_SOUNDS[u.id];
+    if (snd) return '<p>' + esc(snd.lead) + '</p>' + soundRowsHTML(snd.rows);
+    return EN_TIPS[u.id] ? '<p>' + esc(EN_TIPS[u.id]) + '</p>' : '';
+  }
+  function tipText(u) {
+    if (LANG !== 'en') return u.tip || '';
+    var snd = EN_SOUNDS[u.id];
+    if (snd) return snd.lead;
+    return EN_TIPS[u.id] || '';
+  }
   var EN_GRAMMAR = {
     'es-u2': {
       t: 'Ser or estar?',
@@ -543,13 +640,15 @@
     }
   };
   function titleOf(u) { return A(u.title, EN_UNITS[u.id] || u.title); }
-  function tipOf(u) { return A(u.tip, EN_TIPS[u.id] || ''); }
+  function tipOf(u) { return tipText(u); }
   function grammarOf(id) {
     if (LANG === 'en') return EN_GRAMMAR[id] || null;
     return GRAMMAR[id] || null;
   }
   function unitTitleById(id) { var f = findUnit(id); return f ? titleOf(f.unit) : id; }
   function glossOf(p) { return p ? A(p.ar, p.en || p.ar) : ''; }
+  /* a phrase whose form changes with the speaker carries a short note under the gloss */
+  function noteOf(p) { return p ? A(p.note || '', p.noteEn || '') : ''; }
   function pronOf(p) { return (LANG === 'ar' && p) ? p.pr : ''; }
   /* the line under the phrase: the pronunciation in Arabic, the hint in English */
   function pronHTML(text) { return text ? '<div class="pron">' + esc(text) + '</div>' : ''; }
@@ -733,9 +832,9 @@
     var dots = '';
     for (var i = 0; i < lesson.unit.items.length; i++) dots += '<i class="' + (i <= lesson.idx ? 'on' : '') + '"></i>';
     var long = it.t.length > 16 ? ' long' : '';
-    var tipText = tipOf(lesson.unit);
-    var tip = (lesson.idx === 0 && tipText)
-      ? '<details class="tip"><summary>' + A('شرح النطق', 'How to say it') + '</summary><p>' + esc(tipText) + '</p></details>' : '';
+    var tipBody = tipHTML(lesson.unit);
+    var tip = (lesson.idx === 0 && tipBody)
+      ? '<details class="tip"><summary>' + A('شرح النطق', 'How to say it') + '</summary>' + tipBody + '</details>' : '';
     var g = grammarOf(lesson.unit.id);
     var grammar = g
       ? '<details class="tip grammar" data-unit="' + esc(lesson.unit.id) + '"' + (gOpen[lesson.unit.id] ? ' open' : '') + '>' +
@@ -749,6 +848,7 @@
       '<div class="target' + long + '">' + esc(it.t) + '</div>' +
       audioRow(it) +
       '<div class="meaning">' + esc(glossOf(it)) + '</div>' +
+      (noteOf(it) ? '<div class="gnote">' + esc(noteOf(it)) + '</div>' : '') +
       pronHTML(pronOf(it)) +
       '<div class="audio-tag">' + audioTag(it) + '</div>' +
       '</div>' +
@@ -763,11 +863,17 @@
 
   function vLessonEnd() {
     var u = lesson.unit;
+    var t0 = todayNum();
+    /* how many of this unit's phrases he met for the first time today */
+    var fresh = u.items.filter(function (it) { var r = S.p[it.id]; return r && r.l === t0 && r.s === 1; }).length;
+    var done = u.items.filter(function (it) { return started(it.id); }).length;
     var h = '<div class="stage center">' +
       '<div class="big-emoji">' + svg('check') + '</div>' +
       '<h1 class="title">' + A('خلصت «' + esc(titleOf(u)) + '»', 'You finished ' + esc(titleOf(u))) + '</h1>' +
-      '<p class="sub">' + A(u.items.length + ' جملة. اختبار سريع يسجّل تقدمك أكتر.',
-        pl(u.items.length, 'phrase', 'phrases') + '. A quick quiz moves your progress further.') + '</p>' +
+      '<p class="sub">' + A('بدأت تعلم ' + jumal(fresh) + ' جديدة في الوحدة دي، وأول مراجعة لها بكرة.',
+        'You started ' + pl(fresh, 'new phrase', 'new phrases') + ' in this unit. Their first review is tomorrow.') + '</p>' +
+      '<p class="note">' + A(done + ' من ' + jumalAr(u.items.length) + ' في الوحدة بقت في قائمة المراجعة. الاختبار والكتابة تدريب، مش مراجعة.',
+        done + ' of ' + pl(u.items.length, 'phrase', 'phrases') + ' in this unit are in your review list now. The quiz and the writing exercise are practice, not review.') + '</p>' +
       '<button class="btn primary" data-act="quiz">' + A('اختبار سريع (5 أسئلة)', 'Quick quiz (5 questions)') + '</button>' +
       '<button class="btn ghost" data-act="write">' + A('تمرين كتابة (5 جمل)', 'Writing exercise (5 phrases)') + '</button>' +
       '<button class="btn ghost" data-act="back-units">' + t('backUnits') + '</button>' +
@@ -782,6 +888,7 @@
 
   /* 3-10 takes the plural in Arabic, everything else the singular */
   function jumalAr(n) { return n + ((n >= 3 && n <= 10) ? ' جمل' : ' جملة'); }
+  function jumal(n) { return LANG === 'en' ? pl(n, 'phrase', 'phrases') : jumalAr(n); }
   function daysAr(n) {
     if (n <= 0) return 'النهاردة';
     if (n === 1) return 'بعد يوم';
@@ -863,6 +970,7 @@
       audioRow(p) +
       '<div class="reveal' + (revealed ? '' : ' off') + '" id="reveal">' +
       '<div class="meaning">' + esc(glossOf(p)) + '</div>' +
+      (noteOf(p) ? '<div class="gnote">' + esc(noteOf(p)) + '</div>' : '') +
       pronHTML(pronOf(p)) +
       '</div>' +
       '</div>' +
@@ -941,7 +1049,7 @@
       view.innerHTML = '<div class="stage center">' +
         '<div class="score">' + quiz.score + '<span>/' + quiz.qs.length + '</span></div>' +
         '<h1 class="title">' + (quiz.score === quiz.qs.length ? A('كلها صح', 'All correct') : A('شغل كويس', 'Good work')) + '</h1>' +
-        '<p class="sub">' + A('كل إجابة صح بتقدّم الجملة في المراجعة.', 'Every correct answer moves that phrase forward in review.') + '</p>' +
+        '<p class="sub">' + A('ده تدريب، مش مراجعة: مواعيد المراجعة زي ما هي.', 'This is practice, not review: your review dates stay as they are.') + '</p>' +
         '<button class="btn primary" data-act="back-units">' + t('backUnits') + '</button>' +
         '<button class="btn ghost" data-act="retry-quiz">' + t('tryAgain') + '</button>' +
         '</div>';
@@ -1019,11 +1127,26 @@
     return prev[n];
   }
   function foldN(s) { return looseOf(s).replace(/\u00f1/g, 'n'); }
+  /* true when the answer is right word for word except that an n stands where a ñ belongs */
+  function ennieHit(typed, right) {
+    var u = wordsOf(typed), r = wordsOf(right);
+    if (u.length !== r.length) return false;
+    var hit = false;
+    for (var i = 0; i < r.length; i++) {
+      var a = looseOf(u[i]), b = looseOf(r[i]);
+      if (a === b) continue;
+      if (foldN(u[i]) === foldN(r[i])) { hit = true; continue; }
+      return false;
+    }
+    return hit;
+  }
   function checkWrite(typed, right) {
     if (keyOf(typed) === keyOf(right)) return { kind: 'exact', typed: typed };
     if (looseOf(typed) === looseOf(right)) return { kind: 'accent', typed: typed };
-    /* n for ñ is a different letter, not a missing accent: always wrong */
+    /* n for ñ is a different letter, not a missing accent: always wrong, and it stays
+       wrong when the rest of the answer is close too */
     if (foldN(typed) === foldN(right)) return { kind: 'ennie', typed: typed };
+    if (ennieHit(typed, right)) return { kind: 'ennie', typed: typed, diff: wordDiff(typed, right) };
     var d = wordDiff(typed, right);
     /* anything partly right counts as a near miss, so he sees what differed instead of a bare "wrong" */
     var near = d.matched >= 1;
@@ -1035,6 +1158,8 @@
       uw.forEach(function (a) {
         rw.forEach(function (b) {
           if (!b) return;
+          /* an n where a ñ belongs is not a typo, so it never makes an answer close */
+          if (foldN(a) === foldN(b)) return;
           var dist = lev(a, b);
           if (dist <= Math.max(1, Math.floor(b.length * 0.3)) && dist < best) best = dist;
         });
@@ -1126,8 +1251,8 @@
     var h = '<div class="stage center">' +
       '<div class="big-emoji">' + svg('check') + '</div>' +
       '<h1 class="title">' + A('خلصت التمرين', 'Exercise finished') + '</h1>' +
-      '<p class="sub">' + A('كتبت ' + r + ' من ' + n + ' صح. اللي كتبته صح طلع خطوة في المراجعة، واللي غلطت فيه رجع للبداية.',
-        'You got ' + r + ' of ' + n + ' right. What you wrote correctly moved a step forward in review, and what you missed went back to the start.') + '</p>' +
+      '<p class="sub">' + A('كتبت ' + r + ' من ' + n + ' صح. ده تدريب، مش مراجعة: مواعيد المراجعة زي ما هي.',
+        'You got ' + r + ' of ' + n + ' right. This is practice, not review: your review dates stay as they are.') + '</p>' +
       '<button class="btn primary" data-act="w-again">' + t('tryAgain') + '</button>' +
       '<button class="btn ghost" data-act="back-units">' + t('backUnits') + '</button>' +
       '</div>';
@@ -1138,23 +1263,25 @@
   /* ----- five-minute daily challenge: five phrases, one screen ----- */
   var chal = null;
 
+  /* five phrases he has actually started, drawn from the course plus whatever library
+     phrases he added. Never from the whole library, and it never touches the ladder. */
   function buildChal() {
-    var learned = ALL.filter(function (p) { return S.p[p.id]; });
-    /* whatever is most overdue comes first, then the rest of what he has learned */
-    var pool = learned.slice().sort(function (a, b) { return (S.p[a.id].d || 0) - (S.p[b.id].d || 0); });
+    var pool = learnList().filter(function (p) { return started(p.id); });
+    pool.sort(function (a, b) { return (S.p[a.id].d || 0) - (S.p[b.id].d || 0); });
     return { items: interleave(pool).slice(0, 5).map(function (p) { return { id: p.id, ans: 0 }; }) };
   }
   function chalAnswered() { return chal ? chal.items.filter(function (x) { return x.ans !== 0; }).length : 0; }
   function chalRight() { return chal ? chal.items.filter(function (x) { return x.ans === 1; }).length : 0; }
+  /* practice, so the honest thing to say is that the review dates did not move */
   function chalSummary(r, n) {
-    if (r === n) return A('كلهم صح. الجمل دي طلعت خطوة في المراجعة، وهترجعلك بعد وقت أطول.',
-      'All correct. Those phrases moved a step forward and will come back after a longer gap.');
-    if (r === 0) return A('ولا واحدة. كلهم رجعوا للبداية وهيرجعولك النهاردة في المراجعة.',
-      'None of them. They all went back to the start and will come back today in review.');
-    if (n - r === 1) return A('الجملة اللي مش عارفها رجعت للبداية وهترجعلك النهاردة في المراجعة.',
-      'The one you did not know went back to the start and will come back today in review.');
-    return A('الـ' + (n - r) + ' اللي مش عارفهم رجعوا للبداية، وهيرجعولك النهاردة في المراجعة.',
-      'The ' + (n - r) + ' you did not know went back to the start and will come back today in review.');
+    if (r === n) return A('كلهم صح. ده تدريب، فمواعيد المراجعة زي ما هي.',
+      'All correct. This is practice, so your review dates stay as they are.');
+    if (r === 0) return A('ولا واحدة. ده تدريب، فمواعيد المراجعة زي ما هي. جربهم تاني في المراجعة.',
+      'None of them. This is practice, so your review dates stay as they are. Try them again in review.');
+    if (n - r === 1) return A('واحدة مش عارفها. ده تدريب، فمواعيد المراجعة زي ما هي.',
+      'One you did not know. This is practice, so your review dates stay as they are.');
+    return A('الـ' + (n - r) + ' اللي مش عارفهم. ده تدريب، فمواعيد المراجعة زي ما هي.',
+      'The ' + (n - r) + ' you did not know. This is practice, so your review dates stay as they are.');
   }
 
   function vDaily() {
@@ -1214,7 +1341,7 @@
       rows.forEach(function (p) {
         var on = !!(S.lib && S.lib[p.id]);
         h += '<div class="lib-row">' +
-          '<div class="lib-t">' + esc(p.t) + '</div>' +
+          '<a class="lib-t lib-open" href="#card/' + esc(p.id) + '">' + esc(p.t) + '</a>' +
           '<div class="note">' + esc(glossOf(p)) + '</div>' +
           '<div class="lib-act">' +
           audioRow(p, true) +
@@ -1229,9 +1356,35 @@
     setTab('me');
   }
 
+  /* one phrase on its own: the first time a library phrase is shown, this is where it
+     starts, and only now does it get a record on the ladder */
+  function vCard(id) {
+    var p = BY_ID[id];
+    if (!p) { navigate('#library'); return; }
+    var inLib = !!p.lib;
+    var h = '<div class="stage">' +
+      '<div class="phrase">' +
+      langBadge(p.lang, inLib ? A('من المكتبة', 'from the library') : A('من المنهج', 'from the course')) +
+      '<div class="target' + (p.t.length > 16 ? ' long' : '') + '">' + esc(p.t) + '</div>' +
+      audioRow(p) +
+      '<div class="meaning">' + esc(glossOf(p)) + '</div>' +
+      (noteOf(p) ? '<div class="gnote">' + esc(noteOf(p)) + '</div>' : '') +
+      (pronOf(p) ? '<div class="pron">' + esc(pronOf(p)) + '</div>' : '') +
+      '<div class="audio-tag">' + audioTag(p) + '</div>' +
+      '</div>' +
+      (inLib && !(S.lib && S.lib[p.id])
+        ? '<button class="btn primary mt" data-act="lib-add" data-id="' + esc(p.id) + '">' + A('ضيفه للتعلّم', 'Add to learning') + '</button>'
+        : '<button class="btn primary mt" data-act="back">' + A('تمام', 'Done') + '</button>') +
+      '</div>';
+    view.innerHTML = h;
+    setTab(inLib ? 'me' : 'learn');
+    markSeen(p);
+  }
+
   /* ----- progress ----- */
   function vMe() {
-    var started = learnedCount();
+    var startedN = learnedCount();
+    var learnedToday = (S.daily.n.so || 0) + (S.daily.n.es || 0);
     var mastered = masteredCount();
     var due = dueList().length;
     var courseN = ALL.length - libList().length;
@@ -1243,13 +1396,14 @@
         'The browser is refusing to store your progress (storage locked or memory full). The app works, but what you do will be lost if you close it.');
     var h = '<h1 class="title">' + t('progress') + '</h1><p class="sub">' + sub + '</p>' +
       '<div class="stats">' +
-      '<div class="stat"><b>' + started + '</b><span>' + A('بدأت تعلمها', 'Started') + '</span></div>' +
+      '<div class="stat"><b>' + startedN + '</b><span>' + A('بدأت تعلمها', 'Started') + '</span></div>' +
       '<div class="stat"><b>' + mastered + '</b><span>' + A('متقنة', 'Mastered') + '</span></div>' +
       '<div class="stat"><b>' + due + '</b><span>' + A('مستنية المراجعة', 'Waiting for review') + '</span></div>' +
       '<div class="stat"><b>' + (S.streak.n || 0) + '</b><span>' + A('يوم ورا يوم', 'Day streak') + '</span></div>' +
       '</div>' +
-      '<p class="note stat-note">' + A('«متقنة» يعني وصلت لمراجعة الـ30 يوم وإجابتها صح. المراجعة المستنية حاجة تانية، بتتحسب لوحدها.',
-        '"Mastered" means the phrase reached the 30-day review and you answered it correctly. Waiting for review is a different number, counted on its own.') + '</p>';
+      '<p class="note stat-note">' + A('«بدأت تعلمها» يعني الجملة ظهرتلك مرة. «متقنة» يعني عدّت مراجعة الـ30 يوم وإجابتها صح. المراجعة المستنية بتتحسب لوحدها.',
+        '"Started" means the phrase has been shown to you once. "Mastered" means it passed the 30-day review and you answered correctly. Waiting for review is counted on its own.') + '</p>' +
+      '<p class="note stat-note">' + A('بدأت النهاردة ' + jumal(learnedToday) + '.', 'Started today: ' + pl(learnedToday, 'phrase', 'phrases') + '.') + '</p>';
 
     LANGS.forEach(function (lang) {
       var seen = langSeen(lang), tot = langTotal(lang);
@@ -1388,6 +1542,7 @@
     if (name === 'me') return vMe();
     if (name === 'sources') return vSources();
     if (name === 'library') return vLibrary();
+    if (name === 'card') return vCard(arg);
     return vHome();
   }
 
@@ -1464,8 +1619,8 @@
       var q = quiz.qs[quiz.i];
       if (q.picked >= 0) return;
       q.picked = Number(el.getAttribute('data-i'));
-      if (q.picked === q.right) { quiz.score++; var pp = BY_ID[q.id]; if (pp) grade(pp, true); }
-      else { var pw = BY_ID[q.id]; if (pw) grade(pw, false); }
+      /* practice: the score is for him, the ladder waits for the scheduled review */
+      if (q.picked === q.right) quiz.score++;
       vQuiz(quiz.unit.id);
       return;
     }
@@ -1481,8 +1636,6 @@
       var wres = checkWrite(winp.value, wit.t);
       write.res = wres;
       var wok = (wres.kind === 'exact' || wres.kind === 'accent');
-      var wp = BY_ID[wit.id];
-      if (wp) grade(wp, wok);
       if (wok) write.right++;
       vWrite(write.unit.id);
       return;
@@ -1498,8 +1651,6 @@
       if (chal) chal.items.forEach(function (x) { if (x.id === cid) crow = x; });
       if (!crow || crow.ans !== 0) return;
       crow.ans = (act === 'ch-good') ? 1 : 2;
-      var cp = BY_ID[cid];
-      if (cp) grade(cp, crow.ans === 1);
       if (chalAnswered() === chal.items.length) {
         S.chal = { day: todayNum(), right: chalRight(), total: chal.items.length };
         save();
@@ -1519,10 +1670,9 @@
       if (!lp) return;
       if (!S.lib) S.lib = {};
       S.lib[lid] = 1;
-      /* joining the course puts it in the review queue from today */
-      if (!S.p[lid]) S.p[lid] = { b: 0, d: todayNum(), s: 0, l: todayNum() };
+      /* the list only: it starts on the ladder the first time he opens it */
       save();
-      toast(A('بقى في التعلّم', 'Added to your learning'));
+      toast(A('بقى في التعلّم. افتحه عشان تبدأ.', 'Added to your learning. Open it to start.'));
       vLibrary();
       return;
     }
