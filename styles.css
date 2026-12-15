@@ -354,6 +354,21 @@ details.tip.grammar summary:before{color:#fbbf24}
 .ch-line .audio-row{margin:0}
 .ch-line .badge{margin-bottom:0}
 .ch-done-card{border-color:rgba(45,212,191,.45)}
+
+/* ---------- library rows ---------- */
+.lib-row{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:11px 13px; margin-bottom:8px}
+.lib-t{direction:ltr; unicode-bidi:isolate; text-align:start; font-size:19px; font-weight:700; word-break:break-word}
+.lib-row .note{font-size:13.5px; color:var(--mut); margin-top:2px}
+.lib-act{display:flex; align-items:center; gap:10px; margin-top:8px; justify-content:space-between}
+.lib-act .audio-row{margin:0; gap:8px}
+.lib-act .btn{margin:0; min-height:40px; font-size:14px; padding:8px 14px}
+.lib-on{font-size:13px; color:#7fbfa8; display:inline-flex; align-items:center; gap:8px}
+.lib-off{background:none; border:0; border-bottom:1px solid rgba(143,163,184,.4); color:var(--mut); font:inherit; font-size:13px; padding:0 0 1px; cursor:pointer}
+
+/* ---------- small neutral notes ---------- */
+.so-note{font-size:12.5px; color:var(--dim); margin:-10px 0 14px}
+.stat-note{font-size:12.5px; color:var(--dim); margin:0 0 14px; line-height:1.7}
+
 .audio-row.sm{gap:10px; margin:10px 0 0; justify-content:flex-start}
 .audio-row.sm .play{width:46px; height:46px}
 .audio-row.sm .play svg{width:22px; height:22px}

@@ -37,7 +37,8 @@
     var streak = (s.streak && typeof s.streak.n === 'number') ? s.streak : { n: 0, last: 0 };
     if (s.v !== 2) migrated = true;
     var chal = (s.chal && typeof s.chal.day === 'number' && typeof s.chal.total === 'number') ? s.chal : null;
-    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null, chal: chal };
+    var lib = (s.lib && typeof s.lib === 'object' && !Array.isArray(s.lib)) ? s.lib : {};
+    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null, chal: chal, lib: lib };
   }
   var S = load();
   if (migrated) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -220,23 +221,30 @@
     LANGS.push(lang);
     L.units.forEach(function (u, ui) {
       u.items.forEach(function (it, i) {
-        var rec = { id: it.id, t: it.t, ar: it.ar, pr: it.pr, a: it.a, h: it.h, hp: it.hp, lang: lang, unitId: u.id, unitTitle: u.title, ui: ui, idx: i };
+        var rec = { id: it.id, t: it.t, ar: it.ar, pr: it.pr, a: it.a, h: it.h, hp: it.hp, lang: lang, unitId: u.id, unitTitle: u.title, ui: ui, idx: i, lib: !!u.lib };
         ALL.push(rec); BY_ID[it.id] = rec;
       });
     });
   });
-  function langTotal(lang) { var n = 0; D.langs[lang].units.forEach(function (u) { n += u.items.length; }); return n; }
-  function langSeen(lang) { var n = 0; ALL.forEach(function (p) { if (p.lang === lang && S.p[p.id]) n++; }); return n; }
-  function dueList() { return ALL.filter(function (p) { return S.p[p.id] && S.p[p.id].d <= todayNum(); }); }
-  function learnedCount() { return ALL.filter(function (p) { return !!S.p[p.id]; }).length; }
+  /* the library (unit 16) is extra recordings, not part of the course: it counts
+     only once he adds a phrase to his learning */
+  function learnList() { return ALL.filter(function (p) { return !p.lib || (S.lib && S.lib[p.id]); }); }
+  function libList() { return ALL.filter(function (p) { return !!p.lib; }); }
+  function langUnits(lang) { return D.langs[lang].units.filter(function (u) { return !u.lib; }); }
+  function langTotal(lang) { var n = 0; learnList().forEach(function (p) { if (p.lang === lang) n++; }); return n; }
+  function langSeen(lang) { var n = 0; learnList().forEach(function (p) { if (p.lang === lang && S.p[p.id]) n++; }); return n; }
+  function dueList() { return learnList().filter(function (p) { return S.p[p.id] && S.p[p.id].d <= todayNum(); }); }
+  function learnedCount() { return learnList().filter(function (p) { return !!S.p[p.id]; }).length; }
+  /* mastered = came back correctly through the last rung, so the 30-day review is booked */
+  function masteredCount() { return learnList().filter(function (p) { var r = S.p[p.id]; return r && r.b >= STEPS.length - 1; }).length; }
   function overdueCount() {
     var t = todayNum();
-    return ALL.filter(function (p) { return S.p[p.id] && S.p[p.id].d < t; }).length;
+    return learnList().filter(function (p) { return S.p[p.id] && S.p[p.id].d < t; }).length;
   }
   /* days until the next phrase comes back, when nothing is due now */
   function nextDueIn() {
     var t = todayNum(), best = null;
-    ALL.forEach(function (p) { var r = S.p[p.id]; if (!r) return; if (best === null || r.d < best) best = r.d; });
+    learnList().forEach(function (p) { var r = S.p[p.id]; if (!r) return; if (best === null || r.d < best) best = r.d; });
     if (best === null) return null;
     return Math.max(0, best - t);
   }
@@ -352,6 +360,10 @@
       t: 'سير ولا إستار؟',
       b: 'سير (ser) للأصل والصفة الثابتة: Soy de Egipto = أنا من مصر. وإستار (estar) للحالة والمكان واللي بيحصل دلوقتي: Estoy bien، Estoy en casa، Estoy aprendiendo español. يعني «أنا مصري» بـ soy، لكن «أنا في البيت» أو «أنا مبسوط دلوقتي» بـ estoy.'
     },
+    'es-u4': {
+      t: 'el agua والحروف اللي قبلها',
+      b: 'الأسماء المؤنثة اللي بتبدأ بـ a أو ha مشددة بتاخد el في المفرد، لكنها تفضل مؤنثة: el agua، el águila، el aula، el hacha. والصفة بتفضل مؤنثة كمان: el agua fría، el águila rápida. وفي الجمع بترجع las: las aguas. يعني el هنا مش علامة مذكّر، دي حاجة شكلية عشان الصوت.'
+    },
     'es-u3': {
       t: 'المذكّر والمؤنّث',
       b: 'الجنس هنا بيمشي على الاسم والأداة والصفة مع بعض، مش على الاسم لوحده: el niño pequeño و la casa pequeña. وأغلب الكلام اللي بيخلص بـ o مذكّر واللي بيخلص بـ a مؤنّث، وفي شواذ قليلة: el día مذكّر، و la mano مؤنّثة. و la suegra معناها الحماة.'
@@ -363,7 +375,7 @@
   };
 
   function nextUnit(lang) {
-    var units = D.langs[lang].units;
+    var units = langUnits(lang);
     for (var i = 0; i < units.length; i++) {
       var u = units[i];
       var seen = u.items.filter(function (it) { return S.p[it.id]; }).length;
@@ -396,7 +408,7 @@
     var newLeftAll = newLeft('so') + newLeft('es');
     var h = '';
     var lc = learnedCount();
-    var chalLabel = lc >= 5 ? 'تحدي الخمس دقايق (5 جمل)' : (lc > 0 ? 'تحدي سريع (' + jumalAr(lc) + ')' : 'تحدي الخمس دقايق');
+    var chalLabel = lc >= 5 ? 'تحدي الخمس جمل' : (lc > 0 ? 'تحدي سريع (' + jumalAr(lc) + ')' : 'تحدي الخمس جمل');
     var chalToday = !!(S.chal && S.chal.day === todayNum());
 
     if (S.cur && BY_ID[S.cur.id]) {
@@ -445,7 +457,7 @@
         '<div class="lc-top">' +
         '<span class="code-lg ' + lang + '">' + (lang === 'so' ? 'SO' : 'ES') + '</span>' +
         '<div class="lc-grow"><div class="nm">' + esc(L.name) + '</div>' +
-        '<div class="note">' + L.units.length + ' وحدة · ' + tot + ' جملة</div></div>' +
+        '<div class="note">' + langUnits(lang).length + ' وحدة · ' + tot + ' جملة</div></div>' +
         '<span class="chev">' + svg('back') + '</span></div>' +
         '<div class="lc-next">اللي جاي: ' + esc(nu.title) + '</div>' +
         '<div class="bar ' + lang + '"><i style="width:' + pct(seen, tot) + '%"></i></div>' +
@@ -459,8 +471,9 @@
     var L = D.langs[lang];
     if (!L) { navigate('#learn'); return; }
     var h = '<h1 class="title">' + esc(L.name) + '</h1>' +
-      '<p class="sub">' + langSeen(lang) + ' من ' + langTotal(lang) + ' جملة اتعلمتها.</p>';
-    L.units.forEach(function (u, i) {
+      '<p class="sub">' + langSeen(lang) + ' من ' + langTotal(lang) + ' جملة اتعلمتها.</p>' +
+      (lang === 'so' ? '<p class="note so-note">النص الصومالي لسه ما راجعهوش ناطق أصلي.</p>' : '');
+    langUnits(lang).forEach(function (u, i) {
       var seen = unitSeen(u), tot = u.items.length, done = seen === tot;
       h += '<a class="unit' + (done ? ' done' : '') + '" href="#lesson/' + u.id + '">' +
         '<span class="ic ' + lang + '">' + (done ? svg('check') : (i + 1)) + '</span>' +
@@ -733,12 +746,12 @@
 
   function wordsOf(s) { return String(s).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean); }
   function nw(w) { return w.toLowerCase().replace(/[¿?¡!.,;:"'«»()\-–—]/g, ''); }
+  /* accents on vowels are tolerated; ñ is a letter of its own and stays strict */
+  var ACC = { 'á': 'a', 'à': 'a', 'ä': 'a', 'â': 'a', 'ã': 'a', 'é': 'e', 'è': 'e', 'ë': 'e', 'ê': 'e', 'í': 'i', 'ì': 'i', 'ï': 'i', 'î': 'i', 'ó': 'o', 'ò': 'o', 'ö': 'o', 'ô': 'o', 'õ': 'o', 'ú': 'u', 'ù': 'u', 'ü': 'u', 'û': 'u' };
   function noAcc(s) {
     s = String(s);
-    if (s.normalize) return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    return s.replace(/[áàäâãéèëêíìïîóòöôõúùüûñç]/g, function (c) {
-      return ({ 'á': 'a', 'à': 'a', 'ä': 'a', 'â': 'a', 'ã': 'a', 'é': 'e', 'è': 'e', 'ë': 'e', 'ê': 'e', 'í': 'i', 'ì': 'i', 'ï': 'i', 'î': 'i', 'ó': 'o', 'ò': 'o', 'ö': 'o', 'ô': 'o', 'õ': 'o', 'ú': 'u', 'ù': 'u', 'ü': 'u', 'û': 'u', 'ñ': 'n', 'ç': 'c' })[c] || c;
-    });
+    if (s.normalize) s = s.normalize('NFC');
+    return s.replace(/[áàäâãéèëêíìïîóòöôõúùüû]/g, function (c) { return ACC[c] || c; });
   }
   /* what he typed and the answer, compared without case, punctuation or extra spaces */
   function keyOf(s) { return wordsOf(s).map(nw).join(' '); }
@@ -775,9 +788,12 @@
     }
     return prev[n];
   }
+  function foldN(s) { return looseOf(s).replace(/\u00f1/g, 'n'); }
   function checkWrite(typed, right) {
     if (keyOf(typed) === keyOf(right)) return { kind: 'exact', typed: typed };
     if (looseOf(typed) === looseOf(right)) return { kind: 'accent', typed: typed };
+    /* n for ñ is a different letter, not a missing accent: always wrong */
+    if (foldN(typed) === foldN(right)) return { kind: 'ennie', typed: typed };
     var d = wordDiff(typed, right);
     /* anything partly right counts as a near miss, so he sees what differed instead of a bare "wrong" */
     var near = d.matched >= 1;
@@ -801,6 +817,13 @@
     if (!res) return '';
     if (res.kind === 'exact') return '<div class="write-fb ok"><b>صح</b>الجملة مظبوطة.</div>';
     if (res.kind === 'accent') return '<div class="write-fb ok"><b>صح</b>إجابتك صح. بس شكل الحروف (الأكسنت) مش مظبوط، والصح: <span class="correct-line">' + esc(it.t) + '</span></div>';
+    if (res.kind === 'ennie') {
+      var de = wordDiff(res.typed, it.t);
+      var markedE = de.words.map(function (w, i) { return de.mark[i] ? esc(w) : '<mark>' + esc(w) + '</mark>'; }).join(' ');
+      return '<div class="write-fb bad"><b>مش صح</b>ñ حرف تاني مش n، وبيغير معنى الكلمة.' +
+        '<span class="correct-line">' + markedE + '</span>' +
+        '<span class="you-wrote">انت كتبت: ' + esc(res.typed || '—') + '</span></div>';
+    }
     var d = res.diff;
     var marked = d.words.map(function (w, i) { return d.mark[i] ? esc(w) : '<mark>' + esc(w) + '</mark>'; }).join(' ');
     var near = res.kind === 'near';
@@ -815,7 +838,7 @@
     if (!f) return null;
     var clean = f.unit.items.filter(function (it) { return it.t.indexOf('…') === -1; });
     var pool = clean.length >= 3 ? clean : f.unit.items;
-    return { lang: f.lang, unit: f.unit, items: shuffle(pool.slice()).slice(0, Math.min(5, pool.length)), i: 0, right: 0, res: null, hint: false };
+    return { lang: f.lang, unit: f.unit, items: shuffle(pool.slice()).slice(0, Math.min(5, pool.length)), i: 0, right: 0, res: null, hint: false, typed: '' };
   }
 
   function vWrite(unitId) {
@@ -833,7 +856,7 @@
       '<div class="pron">' + (write.hint ? esc(it.pr) : 'لو النطق وقف قدامك، دوس «تلميح»') + '</div>' +
       audioRow(it) +
       '</div>' +
-      '<input class="write-in" id="wIn" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="اكتب الجملة هنا" value="' + (write.res ? esc(write.res.typed) : '') + '"' + (write.res ? ' disabled' : '') + '>' +
+      '<input class="write-in" id="wIn" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="اكتب الجملة هنا" value="' + esc(write.res ? write.res.typed : (write.typed || '')) + '"' + (write.res ? ' disabled' : '') + '>' +
       feedbackHTML(write.res, it) +
       (write.res
         ? '<button class="btn primary mt" data-act="w-next">اللي بعده</button>'
@@ -844,10 +867,12 @@
     var inp = document.getElementById('wIn');
     if (inp) {
       if (!write.res) {
+        inp.addEventListener('input', function () { write.typed = inp.value; });
         inp.addEventListener('keydown', function (ev) {
           if (ev.key === 'Enter') { ev.preventDefault(); var b = document.querySelector('[data-act="w-check"]'); if (b) b.click(); }
         });
-        try { inp.focus(); } catch (e) {}
+        /* after the hint the field is redrawn with what he typed; no forced focus there */
+        if (!write.hint) { try { inp.focus(); } catch (e) {} }
       }
     }
   }
@@ -895,7 +920,7 @@
     }
     if (!chal) chal = buildChal();
     var total = chal.items.length, answered = chalAnswered(), right = chalRight();
-    var h = '<h1 class="title">تحدي الخمس دقايق</h1>' +
+    var h = '<h1 class="title">تحدي الخمس جمل</h1>' +
       '<p class="sub">' + total + ' جمل من اللي اتعلمتهم. اسمع الجملة وقول معناها لنفسك، وبعدين دوس.</p>';
     if (answered === total) {
       h += '<div class="card flat ch-done-card"><b>عرفت ' + right + ' من ' + total + '</b>' +
@@ -922,20 +947,54 @@
     if (answered === total) window.scrollTo(0, 0);
   }
 
+  /* ----- library: the extra human recordings, not part of the course ----- */
+  function vLibrary() {
+    var lib = libList();
+    var added = lib.filter(function (p) { return S.lib && S.lib[p.id]; }).length;
+    var h = '<h1 class="title">مكتبة التسجيلات</h1>' +
+      '<p class="sub">' + lib.length + ' جملة زيادة بتسجيلات بشرية. مش جزء من المنهج، فمش بتتحسب في تقدمك ولا في المراجعة، إلا اللي تضيفه بنفسك.</p>' +
+      (added ? '<p class="note">ضفت ' + added + ' جملة من المكتبة للتعلّم.</p>' : '');
+    LANGS.forEach(function (lang) {
+      var rows = lib.filter(function (p) { return p.lang === lang; });
+      if (!rows.length) return;
+      h += '<div class="sec-h">' + esc(langName(lang)) + ' · ' + rows.length + ' جملة</div>';
+      rows.forEach(function (p) {
+        var on = !!(S.lib && S.lib[p.id]);
+        h += '<div class="lib-row">' +
+          '<div class="lib-t">' + esc(p.t) + '</div>' +
+          '<div class="note">' + esc(p.ar) + '</div>' +
+          '<div class="lib-act">' +
+          audioRow(p, true) +
+          (on
+            ? '<span class="lib-on">في التعلّم ✓ <button class="lib-off" data-act="lib-del" data-id="' + esc(p.id) + '">شيله</button></span>'
+            : '<button class="btn small" data-act="lib-add" data-id="' + esc(p.id) + '">ضيفه للتعلّم</button>') +
+          '</div></div>';
+      });
+    });
+    h += '<button class="btn ghost mt" data-act="sources">رجوع للمصادر</button>';
+    view.innerHTML = h;
+    setTab('me');
+  }
+
   /* ----- progress ----- */
   function vMe() {
-    var learned = ALL.filter(function (p) { return S.p[p.id]; }).length;
+    var started = learnedCount();
+    var mastered = masteredCount();
     var due = dueList().length;
+    var courseN = ALL.length - libList().length;
+    var libN = libList().length;
+    var libAdded = libList().filter(function (p) { return S.lib && S.lib[p.id]; }).length;
     var sub = storageOk
       ? 'كل حاجة محفوظة على تليفونك، حتى لو قفلت التطبيق.'
       : 'المتصفح رافض يخزّن التقدم (مساحة مقفولة أو الذاكرة مليانة). التطبيق شغّال، بس اللي هتعمله هيضيع لو قفلته.';
     var h = '<h1 class="title">تقدّمي</h1><p class="sub">' + sub + '</p>' +
       '<div class="stats">' +
-      '<div class="stat"><b>' + learned + '</b><span>جملة اتعلمتها</span></div>' +
-      '<div class="stat"><b>' + (S.streak.n || 0) + '</b><span>يوم ورا يوم</span></div>' +
+      '<div class="stat"><b>' + started + '</b><span>بدأت تعلمها</span></div>' +
+      '<div class="stat"><b>' + mastered + '</b><span>متقنة</span></div>' +
       '<div class="stat"><b>' + due + '</b><span>مستنية المراجعة</span></div>' +
-      '<div class="stat"><b>' + ALL.length + '</b><span>إجمالي الجمل</span></div>' +
-      '</div>';
+      '<div class="stat"><b>' + (S.streak.n || 0) + '</b><span>يوم ورا يوم</span></div>' +
+      '</div>' +
+      '<p class="note stat-note">«متقنة» يعني وصلت لمراجعة الـ30 يوم وإجابتها صح. المراجعة المستنية حاجة تانية، بتتحسب لوحدها.</p>';
 
     LANGS.forEach(function (lang) {
       var seen = langSeen(lang), tot = langTotal(lang);
@@ -943,6 +1002,10 @@
         '<b>' + esc(langName(lang)) + '</b><span class="note">' + pct(seen, tot) + '% · ' + seen + '/' + tot + '</span></div>' +
         '<div class="bar ' + lang + '" style="margin-top:0"><i style="width:' + pct(seen, tot) + '%"></i></div></div>';
     });
+
+    h += '<div class="card flat"><div class="lc-top" style="margin-bottom:6px"><b>المحتوى</b><span class="note">' + (courseN + libN) + ' جملة</span></div>' +
+      '<p class="note">المنهج ' + courseN + ' جملة · المكتبة ' + libN + ' جملة' + (libAdded ? '، منها ' + libAdded + ' ضفتها للتعلّم' : '') + '.</p>' +
+      '<button class="btn ghost small mt" data-act="library">مكتبة التسجيلات</button></div>';
 
     h += '<div class="card flat"><h2>الصوت من غير نت</h2>' +
       '<p>أي جملة بتسمعها بتتخزن على تليفونك لوحدها. وتقدر تنزّل الباقي مرة واحدة عشان كله يشتغل من غير نت.</p>' +
@@ -977,6 +1040,9 @@
   }
   function vSources() {
     var h = '<h1 class="title">المصادر والتراخيص</h1>' +
+      '<div class="card flat"><h2>مكتبة التسجيلات</h2>' +
+      '<p>' + libList().length + ' جملة بشرية زيادة، مش جزء من المنهج. اسمعها براحتك، وضيف اللي يعجبك للتعلّم فيدخل المراجعة.</p>' +
+      '<button class="btn ghost small mt" data-act="library">افتح المكتبة (' + libList().length + ')</button></div>' +
       '<div class="card flat src">' +
       '<h3>تسجيلات بشرية</h3>' +
       '<p>من مشروع Lingua Libre على Wikimedia Commons: 100 ملف، ملف لكل جملة. منها 52 ملف CC0 (ملكية عامة)، و46 ملف CC BY-SA 4.0، و2 ملف CC BY 4.0. الـ48 دول لازم يتذكر صاحب التسجيل وترخيصه، والأسماء وعناوين الملفات كلها تحت.</p>' +
@@ -1056,6 +1122,7 @@
     if (name === 'review') { if (!queue) queue = buildQueue(false); return vReview(); }
     if (name === 'me') return vMe();
     if (name === 'sources') return vSources();
+    if (name === 'library') return vLibrary();
     return vHome();
   }
 
@@ -1138,6 +1205,7 @@
     if (act === 'w-check') {
       var winp = document.getElementById('wIn');
       if (!winp) return;
+      write.typed = winp.value;
       if (!String(winp.value).trim()) { toast('اكتب الجملة الأول'); return; }
       var wit = write.items[write.i];
       var wres = checkWrite(winp.value, wit.t);
@@ -1150,7 +1218,7 @@
       return;
     }
     if (act === 'w-hint') { write.hint = true; vWrite(write.unit.id); return; }
-    if (act === 'w-next') { write.i++; write.res = null; write.hint = false; vWrite(write.unit.id); return; }
+    if (act === 'w-next') { write.i++; write.res = null; write.hint = false; write.typed = ''; vWrite(write.unit.id); return; }
     if (act === 'w-again') { var wu = write.unit.id; write = buildWrite(wu); vWrite(wu); return; }
 
     if (act === 'daily') { chal = null; navigate('#daily'); return; }
@@ -1174,6 +1242,27 @@
 
     if (act === 'dl-audio') { downloadAudio(); return; }
     if (act === 'sources') { navigate('#sources'); return; }
+    if (act === 'library') { navigate('#library'); return; }
+    if (act === 'lib-add') {
+      var lid = el.getAttribute('data-id');
+      var lp = BY_ID[lid];
+      if (!lp) return;
+      if (!S.lib) S.lib = {};
+      S.lib[lid] = 1;
+      /* joining the course puts it in the review queue from today */
+      if (!S.p[lid]) S.p[lid] = { b: 0, d: todayNum(), s: 0, l: todayNum() };
+      save();
+      toast('بقى في التعلّم');
+      vLibrary();
+      return;
+    }
+    if (act === 'lib-del') {
+      var ld = el.getAttribute('data-id');
+      if (S.lib) delete S.lib[ld];
+      save();
+      vLibrary();
+      return;
+    }
     if (act === 'install') {
       if (isStandalone()) { refreshAppSection(); refreshHomeInstall(); return; }
       if (!installEvt) { showInstallSteps(); return; }
@@ -1245,9 +1334,7 @@
     if (btn) btn.disabled = true;
     var done = 0, failed = 0, total = urls.length;
     var viaSW = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
-    function tick() {
-      if (note) note.textContent = 'اتحمّل ' + done + ' من ' + total + (failed ? ' · فشل ' + failed : '');
-      if (done + failed < total) return;
+    function finish() {
       try { localStorage.setItem('lisan.audio', String(done)); } catch (e) {}
       if (btn) {
         btn.disabled = false;
@@ -1255,27 +1342,49 @@
       }
       if (failed) toast('اتحمّل ' + done + ' من ' + total + '، و' + failed + ' فشلوا. جرّب تاني.');
       else toast('كل الأصوات بقت على تليفونك');
-      if (viaSW) refreshAudioNote();
+      refreshAudioNote();
     }
-    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+    function tick() {
+      if (note) note.textContent = 'اتحمّل ' + done + ' من ' + total + (failed ? ' · فشل ' + failed : '');
+      if (done + failed < total) return;
+      finish();
+    }
+    if (viaSW) {
       var sw = navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('message', function onMsg(ev) {
-        if (ev.data && ev.data.type === 'precache') {
-          done = ev.data.done || 0;
-          failed = ev.data.failed || 0;
-          total = ev.data.total || total;
-          tick();
-          if (done + failed >= total) navigator.serviceWorker.removeEventListener('message', onMsg);
+      var onMsg = function (ev) {
+        var d = ev.data || {};
+        if (d.type !== 'precache' && d.type !== 'precache-done') return;
+        done = d.done || 0;
+        failed = d.failed || 0;
+        total = d.total || total;
+        /* the worker could not even open the cache: nothing was stored */
+        if (d.type === 'precache-done' && done + failed === 0 && total > 0) failed = total;
+        if (d.type === 'precache-done') {
+          navigator.serviceWorker.removeEventListener('message', onMsg);
+          done = Math.min(done, total);
+          failed = Math.max(failed, total - done);
+          if (note) note.textContent = 'اتحمّل ' + done + ' من ' + total + (failed ? ' · فشل ' + failed : '');
+          finish();
+          return;
         }
-      });
+        tick();
+      };
+      navigator.serviceWorker.addEventListener('message', onMsg);
       sw.postMessage({ type: 'precache', urls: urls });
       return;
     }
-    urls.forEach(function (u) {
-      fetch(u).then(function (r) {
-        if (r && r.ok) done++; else failed++;
-        tick();
-      }).catch(function () { failed++; tick(); });
+    /* no service worker in control yet: cache the files here, and only count
+       what actually went into Cache Storage */
+    var open = ('caches' in window) ? caches.open('hamsa-audio').catch(function () { return null; }) : Promise.resolve(null);
+    open.then(function (c) {
+      urls.forEach(function (u) {
+        fetch(u).then(function (r) {
+          if (!r || !r.ok) throw new Error('fetch');
+          if (!c) throw new Error('no-cache');
+          return c.put(u, r.clone());
+        }).then(function () { done++; tick(); })
+          .catch(function () { failed++; tick(); });
+      });
     });
   }
 

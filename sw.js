@@ -1,5 +1,5 @@
 /* Hamsa service worker — network-first shell, cache-first audio. */
-const V = 'hamsa-v18';
+const V = 'hamsa-v19';
 const AUDIO_CACHE = 'hamsa-audio';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const SHELL_FILES = new Set(['index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']);
@@ -122,7 +122,11 @@ self.addEventListener('message', (e) => {
           client.postMessage({ type: 'precache', done: done, failed: failed, total: urls.length });
         }
       }
-    } catch (err) {}
+    } catch (err) {
+      /* the cache could not even be opened: report every remaining file as failed
+         instead of a quiet "done" that hides the error */
+      failed = urls.length - done;
+    }
     if (client) client.postMessage({ type: 'precache-done', done: done, failed: failed, total: urls.length });
   })();
   if (e.waitUntil) e.waitUntil(job);
