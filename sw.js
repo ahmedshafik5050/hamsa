@@ -1,12 +1,12 @@
 /* Hamsa service worker — network-first shell, cache-first audio. */
-const V = 'hamsa-v20';
+const V = 'hamsa-v22';
 const AUDIO_CACHE = 'hamsa-audio';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const SHELL_FILES = new Set(['index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']);
 const NET_TIMEOUT = 3000;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)));
 });
 
 async function migrateAudio(oldNames) {
@@ -101,6 +101,11 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('message', (e) => {
   const data = e.data || {};
+  /* the page asks which version this worker carries, so one bar per version */
+  if (data.type === 'version') {
+    if (e.ports && e.ports[0]) e.ports[0].postMessage(V);
+    return;
+  }
   if (data.type === 'skip-waiting') { self.skipWaiting(); return; }
   if (data.type !== 'precache') return;
   const urls = data.urls || [];

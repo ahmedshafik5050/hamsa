@@ -38,7 +38,7 @@
     if (s.v !== 2) migrated = true;
     var chal = (s.chal && typeof s.chal.day === 'number' && typeof s.chal.total === 'number') ? s.chal : null;
     var lib = (s.lib && typeof s.lib === 'object' && !Array.isArray(s.lib)) ? s.lib : {};
-    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null, chal: chal, lib: lib, lang: (s.lang === 'en' ? 'en' : 'ar') };
+    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null, chal: chal, lib: lib, lang: normLang(s.lang) };
   }
   var S = load();
   if (migrated) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -46,28 +46,47 @@
   /* ---------------- interface language ----------------
      Arabic is the default. A(ar, en) picks the pair where the text is drawn, so a
      screen reads in one language or the other with nothing to keep in sync. */
-  var LANG = (S.lang === 'en') ? 'en' : 'ar';
+  function normLang(v) { return v === 'en' ? 'en' : 'ar'; }
+  var LANG = normLang(S.lang);
   function A(ar, en) { return LANG === 'en' ? en : ar; }
   function pl(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function langNameT(lang) { return lang === 'so' ? A('الصومالية', 'Somali') : A('الإسبانية', 'Spanish'); }
+  function codeOf(lang) { return lang === 'so' ? 'SO' : 'ES'; }
+
+  /* the four tab names and the labels used in more than one place: one pair
+     each, so the Arabic and the English of a shared label cannot drift apart. A
+     one-off string still goes straight into A(ar, en) where it is drawn. */
+  var TXT = {
+    app: ['همسة', 'Hamsa'], home: ['الرئيسية', 'Home'], learn: ['تعلّم', 'Learn'],
+    review: ['مراجعة', 'Review'], progress: ['تقدّمي', 'Progress'], done: ['تمام', 'Done'],
+    next: ['اللي بعده', 'Next'], tryAgain: ['جرّب تاني', 'Try again'], hard: ['صعبة', 'Hard'],
+    knew: ['عرفتها', 'I knew it'], backUnits: ['رجوع للوحدات', 'Back to units'],
+    library: ['مكتبة التسجيلات', 'Recording library'], challenge: ['تحدي الخمس جمل', 'Five-phrase challenge'],
+    freeReview: ['مراجعة حرة (خليط)', 'Free review (mixed)'], learnNew: ['تعلّم جمل جديدة', 'Learn new phrases'],
+    allAudio: ['الأصوات كلها محمّلة', 'All the audio is downloaded'],
+    audioFailed: ['الصوت مش راضي يشتغل', 'The audio will not play'],
+    updateFailed: ['مش قادر أتأكد من التحديث دلوقتي. جرّب تاني بعد شوية.', 'I cannot check for an update right now. Try again in a little while.']
+  };
+  function t(k) { return A(TXT[k][0], TXT[k][1]); }
   function applyDir() {
     var el = document.documentElement;
     el.setAttribute('lang', LANG);
     el.setAttribute('dir', LANG === 'en' ? 'ltr' : 'rtl');
     document.title = A('همسة — إسباني وصومالي', 'Hamsa — Spanish & Somali');
-    var labels = { home: A('الرئيسية', 'Home'), learn: A('تعلّم', 'Learn'), review: A('مراجعة', 'Review'), me: A('تقدّمي', 'Progress') };
+    var labels = { home: t('home'), learn: t('learn'), review: t('review'), me: t('progress') };
     Array.prototype.forEach.call(document.querySelectorAll('.nav-btn'), function (b) {
       var k = b.getAttribute('data-tab');
       var sp = b.querySelector('.nl');
       if (sp && labels[k]) sp.textContent = labels[k];
     });
     var logo = document.querySelector('.logo');
-    if (logo) logo.textContent = A('همسة', 'Hamsa');
+    if (logo) logo.textContent = t('app');
     var nav = document.getElementById('nav');
     if (nav) nav.setAttribute('aria-label', A('التنقل', 'Navigation'));
+    paintUpdBar();
   }
   function setLang(l) {
-    LANG = (l === 'en') ? 'en' : 'ar';
+    LANG = normLang(l);
     S.lang = LANG;
     save();
     applyDir();
@@ -161,7 +180,7 @@
       '<ol class="steps"><li>' + A('دوس على ⋮ اللي فوق على اليمين.', 'Tap the ⋮ menu at the top right.') + '</li>' +
       '<li>' + A('اختار «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».', 'Choose “Add to Home screen” or “Install app”.') + '</li>' +
       '<li>' + A('دوس «إضافة».', 'Tap “Add”.') + '</li></ol>' +
-      '<button class="btn" data-act="dismiss-steps">' + A('تمام', 'Done') + '</button></div>';
+      '<button class="btn" data-act="dismiss-steps">' + t('done') + '</button></div>';
     document.body.appendChild(w);
   }
   function showInstalledCard() {
@@ -172,7 +191,7 @@
     w.innerHTML = '<div class="card modal">' +
       '<h2>' + A('التطبيق اتثبّت', 'Installed') + CHECK + '</h2>' +
       '<p>' + A('اقفل المتصفح وافتح «همسة» من الشاشة الرئيسية للتليفون. الأيقونة هناك، وهتفتح زي أي تطبيق من غير شريط العنوان.', 'Close the browser and open Hamsa from your phone’s home screen. The icon is there, and it opens like any app with no address bar.') + '</p>' +
-      '<button class="btn" data-act="dismiss-install">' + A('تمام', 'Done') + '</button></div>';
+      '<button class="btn" data-act="dismiss-install">' + t('done') + '</button></div>';
     document.body.appendChild(w);
   }
   function checkUpdate() {
@@ -214,22 +233,24 @@
           }
         }, 1800);
       }).catch(function () {
-        finish(A('مش قادر أتأكد من التحديث دلوقتي. جرّب تاني بعد شوية.', 'I cannot check for an update right now. Try again in a little while.'));
+        finish(t('updateFailed'));
       });
     }).catch(function () {
-      finish(A('مش قادر أتأكد من التحديث دلوقتي. جرّب تاني بعد شوية.', 'I cannot check for an update right now. Try again in a little while.'));
+      finish(t('updateFailed'));
     });
   }
 
   function copyLink(url) {
+    var shown = '<br><bdi dir="ltr">' + esc(url) + '</bdi>';
+    var prefix = A('اللينك: ', 'Link: ');
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(function () {
-        setAppMsg(A('اللينك اتنسخ', 'Link copied') + CHECK + '<br><bdi dir="ltr">' + esc(url) + '</bdi>');
+        setAppMsg(A('اللينك اتنسخ', 'Link copied') + CHECK + shown);
       }).catch(function () {
-        setAppMsg(A('اللينك: ', 'Link: ') + '<br><bdi dir="ltr">' + esc(url) + '</bdi>');
+        setAppMsg(prefix + shown);
       });
     } else {
-      setAppMsg(A('اللينك: ', 'Link: ') + '<br><bdi dir="ltr">' + esc(url) + '</bdi>');
+      setAppMsg(prefix + shown);
     }
   }
   function shareApp() {
@@ -237,7 +258,7 @@
     var text = A('همسة: تطبيق بسيط لتعلّم الإسباني والصومالي بكلام يومي.',
       'Hamsa: a simple app for learning Spanish and Somali with everyday phrases.');
     if (navigator.share) {
-      navigator.share({ title: A('همسة', 'Hamsa'), text: text, url: url }).then(function () {
+      navigator.share({ title: t('app'), text: text, url: url }).then(function () {
         setAppMsg(A('اتشارك', 'Shared') + CHECK);
       }).catch(function (err) {
         if (err && err.name === 'AbortError') return;
@@ -246,6 +267,98 @@
       return;
     }
     copyLink(url);
+  }
+
+  /* ---------------- a new version waiting ----------------
+     The worker keeps a new build in "waiting" until he takes it. The bar names the
+     version it is about, so the one he dismissed stays away and the next one shows. */
+  var UPD_KEY = 'lisan.upd';   /* the version he already said no to */
+  var updShown = '';
+
+  function updDismissed() { try { return localStorage.getItem(UPD_KEY) || ''; } catch (e) { return ''; } }
+  function paintUpdBar() {
+    var bar = document.getElementById('updBar');
+    if (!bar) return;
+    bar.querySelector('.upd-t').textContent = A('فيه نسخة جديدة جاهزة', 'A new version is ready');
+    bar.querySelector('.upd-b').textContent = A('حدّث', 'Update');
+    bar.querySelector('.upd-x').setAttribute('aria-label', A('بعدين', 'Not now'));
+  }
+  function mountUpdBar() {
+    if (document.getElementById('updBar')) return;
+    var bar = document.createElement('div');
+    bar.className = 'upd';
+    bar.id = 'updBar';
+    bar.hidden = true;
+    bar.innerHTML = '<div class="upd-row"><span class="upd-t"></span>' +
+      '<button class="btn small upd-b" data-act="upd-apply"></button>' +
+      '<button class="upd-x" type="button" data-act="upd-hide">' + svg('close') + '</button></div>';
+    document.body.insertBefore(bar, document.body.firstChild);
+    paintUpdBar();
+  }
+  function showUpdBar(version) {
+    var bar = document.getElementById('updBar');
+    if (!bar || !version || updShown === version) return;
+    updShown = version;
+    paintUpdBar();
+    bar.hidden = false;
+  }
+  function hideUpdBar() {
+    var bar = document.getElementById('updBar');
+    if (bar) bar.hidden = true;
+  }
+  /* the worker answers with the version it carries; an older worker that does not
+     answer still gets one bar, keyed as "waiting" */
+  function workerVersion(worker) {
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish(v) { if (!done) { done = true; resolve(v || ''); } }
+      try {
+        var ch = new MessageChannel();
+        ch.port1.onmessage = function (e) { finish(String(e.data || '')); };
+        worker.postMessage({ type: 'version' }, [ch.port2]);
+        setTimeout(function () { finish(''); }, 900);
+      } catch (e) { finish(''); }
+    });
+  }
+  function offerUpdate(worker) {
+    if (!worker || !navigator.serviceWorker.controller) return;
+    workerVersion(worker).then(function (v) {
+      v = v || 'waiting';
+      if (v === updDismissed()) return;
+      showUpdBar(v);
+    });
+  }
+  function watchUpdates(reg) {
+    if (!reg) return;
+    offerUpdate(reg.waiting);
+    if (!reg.addEventListener) return;
+    reg.addEventListener('updatefound', function () {
+      var w = reg.installing;
+      if (!w || !w.addEventListener) return;
+      w.addEventListener('statechange', function () {
+        /* installed and someone is in charge: it is waiting for him, not for us */
+        if (w.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(w);
+      });
+    });
+  }
+  function applyUpdate() {
+    var btn = document.querySelector('[data-act="upd-apply"]');
+    if (btn) { btn.disabled = true; btn.textContent = A('بنجهّز…', 'Switching…'); }
+    navigator.serviceWorker.getRegistration().then(function (reg) {
+      var w = reg && (reg.waiting || reg.installing);
+      if (!w) { location.reload(); return; }
+      var reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (reloaded) return;
+        reloaded = true;
+        try { localStorage.setItem('lisan.updated', '1'); } catch (e) {}
+        location.reload();
+      });
+      try { w.postMessage({ type: 'skip-waiting' }); } catch (e) {}
+      /* if the worker never takes over, the page still comes back rather than
+         sitting on a disabled button */
+      setTimeout(function () { if (!reloaded) { reloaded = true; location.reload(); } }, 3000);
+    }).catch(function () { location.reload(); });
   }
 
   Object.keys(D.langs).forEach(function (lang) {
@@ -294,15 +407,18 @@
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/>',
     bot: '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4"/><circle cx="9" cy="13" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1.2" fill="currentColor" stroke="none"/>',
     check: '<path d="M4.5 12.5 9.5 17.5 19.5 6.5"/>',
-    back: '<path d="M9 5l7 7-7 7"/>'
+    back: '<path d="M9 5l7 7-7 7"/>',
+    close: '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>'
   };
   function svg(name, cls) {
     var p = ICON[name] || '';
     return '<svg class="ico ' + (cls || '') + '" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
   }
+  function codeBadge(lang) {
+    return '<span class="badge ' + lang + '"><b class="code">' + codeOf(lang) + '</b></span>';
+  }
   function langBadge(lang, extra) {
-    var code = lang === 'so' ? 'SO' : 'ES';
-    return '<span class="badge ' + lang + '"><b class="code">' + code + '</b>' + esc(langNameT(lang)) + (extra ? ' · ' + extra : '') + '</span>';
+    return '<span class="badge ' + lang + '"><b class="code">' + codeOf(lang) + '</b>' + esc(langNameT(lang)) + (extra ? ' · ' + extra : '') + '</span>';
   }
 
   /* ---------------- audio ---------------- */
@@ -316,11 +432,11 @@
       AU.playbackRate = atRate || speed;
       AU.currentTime = 0;
       var pr = AU.play();
-      if (pr && pr.catch) pr.catch(function () { toast(A('الصوت مش راضي يشتغل', 'The audio will not play')); });
+      if (pr && pr.catch) pr.catch(function () { toast(t('audioFailed')); });
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
         fetch(src).catch(function () {});
       }
-    } catch (e) { toast(A('الصوت مش راضي يشتغل', 'The audio will not play')); }
+    } catch (e) { toast(t('audioFailed')); }
   }
   /* play button plus the slow-speed pill that sits beside it */
   function audioRow(it, compact) {
@@ -352,7 +468,6 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function pct(a, b) { return b ? Math.round((a / b) * 100) : 0; }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
-  function langName(lang) { return D.langs[lang].name; }
 
   /* ---------------- SRS ---------------- */
   function touchStreak() {
@@ -387,31 +502,27 @@
   /* ---------------- English for the course structure ----------------
      Unit titles, unit tips and the grammar notes in English. Kept here, apart from
      data.js, so the Arabic content and the English text never edit each other. */
-  var EN_UNITS = {
-    'so-u1': 'Greetings', 'so-u2': 'Introducing yourself', 'so-u3': 'Family',
-    'so-u4': 'Food and drink', 'so-u5': 'Numbers and money', 'so-u6': 'Market and emergencies',
-    'so-u7': 'Everyday phrases', 'so-u8': 'Home', 'so-u9': 'Time',
-    'so-u10': 'Restaurant and ordering', 'so-u11': 'Work', 'so-u12': 'Health and the doctor',
-    'so-u13': 'Travel and transport', 'so-u14': 'Night greetings and goodbyes',
-    'so-u15': 'Family and relatives', 'so-hx': 'Extra human recordings',
-    'es-u1': 'Greetings', 'es-u2': 'Introducing yourself', 'es-u3': 'Family',
-    'es-u4': 'Food and drink', 'es-u5': 'Numbers and money', 'es-u6': 'Market and emergencies',
-    'es-u7': 'Everyday phrases', 'es-u8': 'Home', 'es-u9': 'Time',
-    'es-u10': 'Restaurant and ordering', 'es-u11': 'Work', 'es-u12': 'Health and the doctor',
-    'es-u13': 'Travel and transport', 'es-u14': 'Night greetings and goodbyes',
-    'es-u15': 'Family and relatives', 'es-hx': 'Extra human recordings'
-  };
+  /* both courses carry the same sixteen titles: one list, so the two can
+     never drift apart */
+  var UNIT_TITLES = ['Greetings', 'Introducing yourself', 'Family', 'Food and drink', 'Numbers and money', 'Market and emergencies', 'Everyday phrases', 'Home', 'Time', 'Restaurant and ordering', 'Work', 'Health and the doctor', 'Travel and transport', 'Night greetings and goodbyes', 'Family and relatives'];
+  var EN_UNITS = {};
+  ['so', 'es'].forEach(function (p) {
+    UNIT_TITLES.forEach(function (name, i) { EN_UNITS[p + '-u' + (i + 1)] = name; });
+    EN_UNITS[p + '-hx'] = 'Extra human recordings';
+  });
+  var HX_TIP = 'Phrases from the older version that have a real human recording and are not part of the lessons.';
+  var ES_H_TIP = 'H is always silent in Spanish: Hola sounds like «ola». J comes from the throat like the Arabic kh: ojo.';
   var EN_TIPS = {
     'so-u1': 'In Somali, C sounds like the Arabic ʿayn (Caano), X like a hard h (Xaaji), and Q like a deep q from the throat. Long vowels are their own thing: aa, ee, ii, oo, uu are written with a double letter and held longer than a short vowel, and length changes the meaning — caano (aa), wiil (ii), buug (uu), and the pair dal (country) and daal (tired). DH is a Somali d: say d, but lift the tip of the tongue and pull it a little back toward the roof of the mouth. It is not the Arabic th or d sounds.',
     'so-u3': 'Possession in Somali comes as a suffix on the end of the word: Hooyo = mother, Hooyaday = my mother (-day). Guri = house, Gurigayga = my house.',
     'so-u5': 'Watch the doubled consonant in Saddex (three) and Siddeed (eight): the repeated dd presses and holds the sound.',
     'so-u14': 'In Somali, C sounds like the Arabic ʿayn (Caano), X like a hard h (Xaaji), and Q like a deep q from the throat. A doubled letter such as aa simply holds the sound longer.',
-    'so-hx': 'Phrases from the older version that have a real human recording and are not part of the lessons.',
-    'es-u1': 'H is always silent in Spanish: Hola sounds like «ola». J comes from the throat like the Arabic kh: ojo.',
+    'so-hx': HX_TIP,
+    'es-u1': ES_H_TIP,
     'es-u3': 'El for masculine nouns and la for feminine ones: el padre (father), la madre (mother). Mi means «my»: mi madre = my mother.',
     'es-u5': 'In Spain, C before E or I sounds like «th» in «think», and Z does too: cinco, gracias. C before A, O or U is a hard k: casa. Latin America says «s» for both; this app follows Spain.',
-    'es-u14': 'H is always silent in Spanish: Hola sounds like «ola». J comes from the throat like the Arabic kh: ojo.',
-    'es-hx': 'Phrases from the older version that have a real human recording and are not part of the lessons.'
+    'es-u14': ES_H_TIP,
+    'es-hx': HX_TIP
   };
   var EN_GRAMMAR = {
     'es-u2': {
@@ -431,15 +542,17 @@
       b: 'In Somali the pronoun attaches to the end of the word instead of standing alone: Hooyo = mother, Hooyaday = my mother, Aabbahay = my father, Qoyskaygu = my family. Object pronouns work the same way: Waan idin jeclahay = I love you (idin = you, plural). Waan / Waad / Wuu / Way at the start of a sentence are subject markers that agree with the person — I, you, he, she — and Way also covers «they».'
     }
   };
-  function titleOf(u) { return (LANG === 'en' && EN_UNITS[u.id]) ? EN_UNITS[u.id] : u.title; }
-  function tipOf(u) { return LANG === 'en' ? (EN_TIPS[u.id] || '') : u.tip; }
+  function titleOf(u) { return A(u.title, EN_UNITS[u.id] || u.title); }
+  function tipOf(u) { return A(u.tip, EN_TIPS[u.id] || ''); }
   function grammarOf(id) {
     if (LANG === 'en') return EN_GRAMMAR[id] || null;
     return GRAMMAR[id] || null;
   }
   function unitTitleById(id) { var f = findUnit(id); return f ? titleOf(f.unit) : id; }
-  function glossOf(p) { return (LANG === 'en' && p && p.en) ? p.en : (p ? p.ar : ''); }
-  function pronOf(p) { return LANG === 'en' ? '' : (p ? p.pr : ''); }
+  function glossOf(p) { return p ? A(p.ar, p.en || p.ar) : ''; }
+  function pronOf(p) { return (LANG === 'ar' && p) ? p.pr : ''; }
+  /* the line under the phrase: the pronunciation in Arabic, the hint in English */
+  function pronHTML(text) { return text ? '<div class="pron">' + esc(text) + '</div>' : ''; }
 
   /* ---------------- grammar notes --------------
      Keyed by unit id so the phrase data itself stays untouched. Shown once,
@@ -492,10 +605,12 @@
 
   /* ---------------- views ---------------- */
   function langSwitchHTML() {
-    return '<div class="lang-switch" role="group" aria-label="' + A('لغة التطبيق', 'App language') + '">' +
-      '<button class="ls-btn' + (LANG === 'ar' ? ' on' : '') + '" data-act="lang" data-lang="ar" aria-pressed="' + (LANG === 'ar') + '">العربية</button>' +
-      '<button class="ls-btn' + (LANG === 'en' ? ' on' : '') + '" data-act="lang" data-lang="en" aria-pressed="' + (LANG === 'en') + '">English</button>' +
-      '</div>';
+    /* each button is on when the language on screen is its own */
+    var btns = [['ar', 'العربية'], ['en', 'English']].map(function (x) {
+      var on = LANG === x[0];
+      return '<button class="ls-btn' + (on ? ' on' : '') + '" data-act="lang" data-lang="' + x[0] + '" aria-pressed="' + on + '">' + x[1] + '</button>';
+    }).join('');
+    return '<div class="lang-switch" role="group" aria-label="' + A('لغة التطبيق', 'App language') + '">' + btns + '</div>';
   }
 
   function vHome() {
@@ -504,8 +619,10 @@
     var newLeftAll = newLeft('so') + newLeft('es');
     var h = langSwitchHTML();
     var lc = learnedCount();
-    var chalLabel = lc >= 5 ? A('تحدي الخمس جمل', 'Five-phrase challenge')
-      : (lc > 0 ? A('تحدي سريع (' + jumalAr(lc) + ')', 'Quick challenge (' + pl(lc, 'phrase', 'phrases') + ')') : A('تحدي الخمس جمل', 'Five-phrase challenge'));
+    /* the label only changes while he has fewer than five phrases learned */
+    var chalLabel = (lc > 0 && lc < 5)
+      ? A('تحدي سريع (' + jumalAr(lc) + ')', 'Quick challenge (' + pl(lc, 'phrase', 'phrases') + ')')
+      : t('challenge');
     var chalToday = !!(S.chal && S.chal.day === todayNum());
 
     if (S.cur && BY_ID[S.cur.id]) {
@@ -530,10 +647,9 @@
 
     h += '<div class="sec-h">' + A('اللغات', 'Languages') + '</div>';
     LANGS.forEach(function (lang) {
-      var L = D.langs[lang];
       var seen = langSeen(lang), tot = langTotal(lang);
       h += '<a class="lang-tile ' + lang + '" href="#units/' + lang + '">' +
-        '<span class="code-lg ' + lang + '">' + (lang === 'so' ? 'SO' : 'ES') + '</span>' +
+        '<span class="code-lg ' + lang + '">' + codeOf(lang) + '</span>' +
         '<span class="grow"><span class="nm">' + esc(langNameT(lang)) + '</span>' +
         '<span class="pg">' + A(seen + ' من ' + tot + ' جملة', seen + ' of ' + pl(tot, 'phrase', 'phrases')) + '</span>' +
         '<span class="bar ' + lang + '"><i style="width:' + pct(seen, tot) + '%"></i></span></span>' +
@@ -547,14 +663,13 @@
   }
 
   function vLearn() {
-    var h = '<h1 class="title">' + A('تعلّم', 'Learn') + '</h1><p class="sub">' + A('اختار اللغة اللي عايز تبدأ بيها.', 'Choose the language you want to start with.') + '</p>';
+    var h = '<h1 class="title">' + t('learn') + '</h1><p class="sub">' + A('اختار اللغة اللي عايز تبدأ بيها.', 'Choose the language you want to start with.') + '</p>';
     LANGS.forEach(function (lang) {
-      var L = D.langs[lang];
       var seen = langSeen(lang), tot = langTotal(lang);
       var nu = nextUnit(lang);
       h += '<a class="card flat lang-card ' + lang + '" href="#units/' + lang + '">' +
         '<div class="lc-top">' +
-        '<span class="code-lg ' + lang + '">' + (lang === 'so' ? 'SO' : 'ES') + '</span>' +
+        '<span class="code-lg ' + lang + '">' + codeOf(lang) + '</span>' +
         '<div class="lc-grow"><div class="nm">' + esc(langNameT(lang)) + '</div>' +
         '<div class="note">' + A(langUnits(lang).length + ' وحدة · ' + tot + ' جملة',
           pl(langUnits(lang).length, 'unit', 'units') + ' · ' + pl(tot, 'phrase', 'phrases')) + '</div></div>' +
@@ -568,8 +683,7 @@
   }
 
   function vUnits(lang) {
-    var L = D.langs[lang];
-    if (!L) { navigate('#learn'); return; }
+    if (!D.langs[lang]) { navigate('#learn'); return; }
     var h = '<h1 class="title">' + esc(langNameT(lang)) + '</h1>' +
       '<p class="sub">' + A(langSeen(lang) + ' من ' + langTotal(lang) + ' جملة اتعلمتها.',
         'You have learned ' + langSeen(lang) + ' of ' + pl(langTotal(lang), 'phrase', 'phrases') + '.') + '</p>' +
@@ -635,7 +749,7 @@
       '<div class="target' + long + '">' + esc(it.t) + '</div>' +
       audioRow(it) +
       '<div class="meaning">' + esc(glossOf(it)) + '</div>' +
-      (pronOf(it) ? '<div class="pron">' + esc(pronOf(it)) + '</div>' : '') +
+      pronHTML(pronOf(it)) +
       '<div class="audio-tag">' + audioTag(it) + '</div>' +
       '</div>' +
       '<button class="btn primary mt" data-act="next">' + A('تمام، اللي بعده', 'Got it, next') + '</button>' +
@@ -656,7 +770,7 @@
         pl(u.items.length, 'phrase', 'phrases') + '. A quick quiz moves your progress further.') + '</p>' +
       '<button class="btn primary" data-act="quiz">' + A('اختبار سريع (5 أسئلة)', 'Quick quiz (5 questions)') + '</button>' +
       '<button class="btn ghost" data-act="write">' + A('تمرين كتابة (5 جمل)', 'Writing exercise (5 phrases)') + '</button>' +
-      '<button class="btn ghost" data-act="back-units">' + A('رجوع للوحدات', 'Back to units') + '</button>' +
+      '<button class="btn ghost" data-act="back-units">' + t('backUnits') + '</button>' +
       '</div>';
     view.innerHTML = h;
     setTab('learn');
@@ -668,8 +782,6 @@
 
   /* 3-10 takes the plural in Arabic, everything else the singular */
   function jumalAr(n) { return n + ((n >= 3 && n <= 10) ? ' جمل' : ' جملة'); }
-  /* the same two counts in the language on screen */
-  function jumal(n) { return LANG === 'en' ? pl(n, 'phrase', 'phrases') : jumalAr(n); }
   function daysAr(n) {
     if (n <= 0) return 'النهاردة';
     if (n === 1) return 'بعد يوم';
@@ -677,12 +789,8 @@
     if (n <= 10) return 'بعد ' + n + ' أيام';
     return 'بعد ' + n + ' يوم';
   }
-  function days(n) {
-    if (LANG !== 'en') return daysAr(n);
-    if (n <= 0) return 'today';
-    if (n === 1) return 'tomorrow';
-    return 'in ' + n + ' days';
-  }
+  /* the English half of the line; the Arabic one is daysAr above */
+  function daysIn(n) { return n <= 0 ? 'today' : (n === 1 ? 'tomorrow' : 'in ' + n + ' days'); }
   /* due phrases, the most overdue first */
   function orderDue() {
     return dueList().sort(function (a, b) {
@@ -727,13 +835,13 @@
       else if (nd === null) sub = A('مفيش جمل مستنية دلوقتي. خليك مكمل دروس وهتلاقي حاجة تراجعها.',
         'Nothing is waiting right now. Keep going with lessons and something will come up to review.');
       else sub = A('مفيش جمل مستنية النهاردة. أقرب جملة هترجعلك ' + daysAr(nd) + '.',
-        'Nothing is waiting today. The next phrase comes back ' + days(nd) + '.');
+        'Nothing is waiting today. The next phrase comes back ' + daysIn(nd) + '.');
       view.innerHTML = '<div class="stage center">' +
         '<div class="big-emoji">' + svg('check') + '</div>' +
         '<h1 class="title">' + A('مفيش مراجعة مستنية', 'Nothing to review') + '</h1>' +
         '<p class="sub">' + sub + '</p>' +
-        '<button class="btn primary" data-act="free">' + A('مراجعة حرة (خليط)', 'Free review (mixed)') + '</button>' +
-        '<button class="btn ghost" data-act="go-learn">' + A('تعلّم جمل جديدة', 'Learn new phrases') + '</button>' +
+        '<button class="btn primary" data-act="free">' + t('freeReview') + '</button>' +
+        '<button class="btn ghost" data-act="go-learn">' + t('learnNew') + '</button>' +
         '</div>';
       setTab('review'); return;
     }
@@ -745,7 +853,7 @@
     for (var k = 0; k < batchLen; k++) dots += '<i class="' + (k < doneNow ? 'on' : '') + '"></i>';
     var over = overdueCount();
     var line = A('مستني النهاردة ' + jumalAr(sessionDue) + (over ? ' · منهم ' + over + ' متأخرة' : ''),
-      'Waiting today: ' + jumal(sessionDue) + (over ? ' · ' + over + ' overdue' : ''));
+      'Waiting today: ' + pl(sessionDue, 'phrase', 'phrases') + (over ? ' · ' + over + ' overdue' : ''));
     var h = '<div class="stage">' +
       '<div class="prog">' + dots + '</div>' +
       '<div class="due-line">' + line + '</div>' +
@@ -755,11 +863,11 @@
       audioRow(p) +
       '<div class="reveal' + (revealed ? '' : ' off') + '" id="reveal">' +
       '<div class="meaning">' + esc(glossOf(p)) + '</div>' +
-      (pronOf(p) ? '<div class="pron">' + esc(pronOf(p)) + '</div>' : '') +
+      pronHTML(pronOf(p)) +
       '</div>' +
       '</div>' +
       (revealed
-        ? '<div class="row mt"><button class="btn hard" data-act="hard">' + A('صعبة', 'Hard') + '</button><button class="btn good" data-act="good">' + A('عرفتها', 'I knew it') + '</button></div>'
+        ? '<div class="row mt"><button class="btn hard" data-act="hard">' + t('hard') + '</button><button class="btn good" data-act="good">' + t('knew') + '</button></div>'
         : '<button class="btn primary mt" data-act="reveal">' + A('ورّيني المعنى', 'Show me the meaning') + '</button>') +
       '</div>';
     view.innerHTML = h;
@@ -774,7 +882,7 @@
         '<div class="big-emoji">' + svg('check') + '</div>' +
         '<h1 class="title">' + A('خلصت الـ' + batchLen + ' دول', 'You finished those ' + batchLen) + '</h1>' +
         '<p class="sub">' + A('فاضل ' + jumalAr(left) + ' مستنية النهاردة، منهم اللي لسه متأخرة من أيام فاتت.',
-          jumal(left) + ' still waiting today, some of them overdue from earlier days.') + '</p>' +
+          pl(left, 'phrase', 'phrases') + ' still waiting today, some of them overdue from earlier days.') + '</p>' +
         '<button class="btn primary" data-act="more-review">' + A('كمّل (' + left + ')', 'Keep going (' + left + ')') + '</button>' +
         '<button class="btn ghost" data-act="go-home">' + A('بس كده النهاردة', "That's enough for today") + '</button>' +
         '</div>';
@@ -785,8 +893,8 @@
       '<div class="big-emoji">' + svg('check') + '</div>' +
       '<h1 class="title">' + A('خلصت مراجعة النهاردة', "Today's review is done") + '</h1>' +
       '<p class="sub">' + A('مفيش جمل مستنية تاني النهاردة.' + (nd === null ? '' : ' أقرب جملة هترجعلك ' + daysAr(nd) + '.'),
-        'Nothing else is waiting today.' + (nd === null ? '' : ' The next phrase comes back ' + days(nd) + '.')) + '</p>' +
-      '<button class="btn ghost" data-act="free">' + A('مراجعة حرة (خليط)', 'Free review (mixed)') + '</button>' +
+        'Nothing else is waiting today.' + (nd === null ? '' : ' The next phrase comes back ' + daysIn(nd) + '.')) + '</p>' +
+      '<button class="btn ghost" data-act="free">' + t('freeReview') + '</button>' +
       '<button class="btn ghost" data-act="go-home">' + A('رجوع للرئيسية', 'Back to home') + '</button>' +
       '</div>';
     setTab('review');
@@ -809,16 +917,17 @@
     var clean = f.unit.items.filter(function (it) { return it.t.indexOf('…') === -1; });
     var pool = shuffle((clean.length >= 3 ? clean : f.unit.items).slice()).slice(0, Math.min(5, f.unit.items.length));
     var qs = pool.map(function (it) {
-      /* the four choices are drawn in the language on screen */
-      var gl = function (x) { return LANG === 'en' ? x.en : x.ar; };
-      var right = gl(it);
+      /* the four choices are drawn in the language on screen, the same gloss
+         the card shows */
+      var right = glossOf(it);
       var others = shuffle(ALL.filter(function (p) {
-        return p.lang === f.lang && p.id !== it.id && gl(p) && gl(p) !== right;
+        return p.lang === f.lang && p.id !== it.id && glossOf(p) !== right;
       }).slice());
       var used = {}; used[right] = 1;
       var picks = [];
       for (var k = 0; k < others.length && picks.length < 3; k++) {
-        if (!used[gl(others[k])]) { used[gl(others[k])] = 1; picks.push(gl(others[k])); }
+        var g = glossOf(others[k]);
+        if (!used[g]) { used[g] = 1; picks.push(g); }
       }
       var opts = shuffle([right].concat(picks));
       return { id: it.id, prompt: it.t, a: it.a, opts: opts, right: opts.indexOf(right), picked: -1 };
@@ -833,8 +942,8 @@
         '<div class="score">' + quiz.score + '<span>/' + quiz.qs.length + '</span></div>' +
         '<h1 class="title">' + (quiz.score === quiz.qs.length ? A('كلها صح', 'All correct') : A('شغل كويس', 'Good work')) + '</h1>' +
         '<p class="sub">' + A('كل إجابة صح بتقدّم الجملة في المراجعة.', 'Every correct answer moves that phrase forward in review.') + '</p>' +
-        '<button class="btn primary" data-act="back-units">' + A('رجوع للوحدات', 'Back to units') + '</button>' +
-        '<button class="btn ghost" data-act="retry-quiz">' + A('جرّب تاني', 'Try again') + '</button>' +
+        '<button class="btn primary" data-act="back-units">' + t('backUnits') + '</button>' +
+        '<button class="btn ghost" data-act="retry-quiz">' + t('tryAgain') + '</button>' +
         '</div>';
       setTab('learn');
       return;
@@ -856,7 +965,7 @@
         }
         return '<button class="' + cls + '" data-act="pick" data-i="' + i + '">' + esc(o) + '</button>';
       }).join('') + '</div>' +
-      (q.picked >= 0 ? '<button class="btn primary mt" data-act="qnext">' + A('اللي بعده', 'Next') + '</button>' : '') +
+      (q.picked >= 0 ? '<button class="btn primary mt" data-act="qnext">' + t('next') + '</button>' : '') +
       '</div>';
     view.innerHTML = h;
     setTab('learn');
@@ -936,36 +1045,36 @@
   }
   function feedbackHTML(res, it) {
     if (!res) return '';
-    if (res.kind === 'exact') return '<div class="write-fb ok"><b>' + A('صح', 'Correct') + '</b>' + A('الجملة مظبوطة.', 'The phrase is exact.') + '</div>';
-    if (res.kind === 'accent') return '<div class="write-fb ok"><b>' + A('صح', 'Correct') + '</b>' +
+    var ok = A('صح', 'Correct');
+    var wrote = A('انت كتبت: ', 'You wrote: ');
+    var notRight = A('مش صح', 'Not right');
+    if (res.kind === 'exact') return '<div class="write-fb ok"><b>' + ok + '</b>' + A('الجملة مظبوطة.', 'The phrase is exact.') + '</div>';
+    if (res.kind === 'accent') return '<div class="write-fb ok"><b>' + ok + '</b>' +
       A('إجابتك صح. بس شكل الحروف (الأكسنت) مش مظبوط، والصح: ', 'Your answer is right, only the accents are off. The correct spelling: ') +
       '<span class="correct-line">' + esc(it.t) + '</span></div>';
     if (res.kind === 'ennie') {
       var de = wordDiff(res.typed, it.t);
       var markedE = de.words.map(function (w, i) { return de.mark[i] ? esc(w) : '<mark>' + esc(w) + '</mark>'; }).join(' ');
-      return '<div class="write-fb bad"><b>' + A('مش صح', 'Not right') + '</b>' +
+      return '<div class="write-fb bad"><b>' + notRight + '</b>' +
         A('ñ حرف تاني مش n، وبيغير معنى الكلمة.', 'ñ is a different letter from n, and it changes the meaning of the word.') +
         '<span class="correct-line">' + markedE + '</span>' +
-        '<span class="you-wrote">' + A('انت كتبت: ', 'You wrote: ') + esc(res.typed || '—') + '</span></div>';
+        '<span class="you-wrote">' + wrote + esc(res.typed || '—') + '</span></div>';
     }
     var d = res.diff;
     var marked = d.words.map(function (w, i) { return d.mark[i] ? esc(w) : '<mark>' + esc(w) + '</mark>'; }).join(' ');
     var near = res.kind === 'near';
     return '<div class="write-fb ' + (near ? 'near' : 'bad') + '">' +
-      '<b>' + (near ? A('قريب', 'Close') : A('مش صح', 'Not right')) + '</b>' +
+      '<b>' + (near ? A('قريب', 'Close') : notRight) + '</b>' +
       (near ? A('اللي بالأحمر هو اللي اختلف.', 'The red part is what differs.') : A('دي الجملة الصح.', 'This is the correct phrase.')) +
       '<span class="correct-line">' + marked + '</span>' +
-      '<span class="you-wrote">' + A('انت كتبت: ', 'You wrote: ') + esc(res.typed || '—') + '</span></div>';
+      '<span class="you-wrote">' + wrote + esc(res.typed || '—') + '</span></div>';
   }
 
   /* what the hint shows: the pronunciation guide in Arabic, the first word in English,
      where the Arabic-script guide is not on screen at all */
   function writeHint(it, open) {
-    if (LANG === 'en') {
-      if (!open) return 'Stuck? Tap Hint.';
-      return 'Starts with: ' + wordsOf(it.t)[0];
-    }
-    return open ? it.pr : 'لو النطق وقف قدامك، دوس «تلميح»';
+    return A(open ? it.pr : 'لو النطق وقف قدامك، دوس «تلميح»',
+      open ? 'Starts with: ' + wordsOf(it.t)[0] : 'Stuck? Tap Hint.');
   }
 
   function buildWrite(unitId) {
@@ -988,13 +1097,13 @@
       '<div class="phrase">' +
       langBadge(write.lang, A('اكتب الجملة', 'Write the phrase')) +
       '<div class="meaning w-meaning">' + esc(glossOf(it)) + '</div>' +
-      '<div class="pron">' + esc(writeHint(it, write.hint)) + '</div>' +
+      pronHTML(writeHint(it, write.hint)) +
       audioRow(it) +
       '</div>' +
       '<input class="write-in" id="wIn" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="' + A('اكتب الجملة هنا', 'Type the phrase here') + '" value="' + esc(write.res ? write.res.typed : (write.typed || '')) + '"' + (write.res ? ' disabled' : '') + '>' +
       feedbackHTML(write.res, it) +
       (write.res
-        ? '<button class="btn primary mt" data-act="w-next">' + A('اللي بعده', 'Next') + '</button>'
+        ? '<button class="btn primary mt" data-act="w-next">' + t('next') + '</button>'
         : '<div class="row mt"><button class="btn ghost" data-act="w-hint">' + A('تلميح', 'Hint') + '</button><button class="btn primary" data-act="w-check">' + A('صحّح', 'Check') + '</button></div>') +
       '</div>';
     view.innerHTML = h;
@@ -1019,8 +1128,8 @@
       '<h1 class="title">' + A('خلصت التمرين', 'Exercise finished') + '</h1>' +
       '<p class="sub">' + A('كتبت ' + r + ' من ' + n + ' صح. اللي كتبته صح طلع خطوة في المراجعة، واللي غلطت فيه رجع للبداية.',
         'You got ' + r + ' of ' + n + ' right. What you wrote correctly moved a step forward in review, and what you missed went back to the start.') + '</p>' +
-      '<button class="btn primary" data-act="w-again">' + A('جرّب تاني', 'Try again') + '</button>' +
-      '<button class="btn ghost" data-act="back-units">' + A('رجوع للوحدات', 'Back to units') + '</button>' +
+      '<button class="btn primary" data-act="w-again">' + t('tryAgain') + '</button>' +
+      '<button class="btn ghost" data-act="back-units">' + t('backUnits') + '</button>' +
       '</div>';
     view.innerHTML = h;
     setTab('learn');
@@ -1038,16 +1147,14 @@
   function chalAnswered() { return chal ? chal.items.filter(function (x) { return x.ans !== 0; }).length : 0; }
   function chalRight() { return chal ? chal.items.filter(function (x) { return x.ans === 1; }).length : 0; }
   function chalSummary(r, n) {
-    if (LANG === 'en') {
-      if (r === n) return 'All correct. Those phrases moved a step forward and will come back after a longer gap.';
-      if (r === 0) return 'None of them. They all went back to the start and will come back today in review.';
-      if (n - r === 1) return 'The one you did not know went back to the start and will come back today in review.';
-      return 'The ' + (n - r) + ' you did not know went back to the start and will come back today in review.';
-    }
-    if (r === n) return 'كلهم صح. الجمل دي طلعت خطوة في المراجعة، وهترجعلك بعد وقت أطول.';
-    if (r === 0) return 'ولا واحدة. كلهم رجعوا للبداية وهيرجعولك النهاردة في المراجعة.';
-    if (n - r === 1) return 'الجملة اللي مش عارفها رجعت للبداية وهترجعلك النهاردة في المراجعة.';
-    return 'الـ' + (n - r) + ' اللي مش عارفهم رجعوا للبداية، وهيرجعولك النهاردة في المراجعة.';
+    if (r === n) return A('كلهم صح. الجمل دي طلعت خطوة في المراجعة، وهترجعلك بعد وقت أطول.',
+      'All correct. Those phrases moved a step forward and will come back after a longer gap.');
+    if (r === 0) return A('ولا واحدة. كلهم رجعوا للبداية وهيرجعولك النهاردة في المراجعة.',
+      'None of them. They all went back to the start and will come back today in review.');
+    if (n - r === 1) return A('الجملة اللي مش عارفها رجعت للبداية وهترجعلك النهاردة في المراجعة.',
+      'The one you did not know went back to the start and will come back today in review.');
+    return A('الـ' + (n - r) + ' اللي مش عارفهم رجعوا للبداية، وهيرجعولك النهاردة في المراجعة.',
+      'The ' + (n - r) + ' you did not know went back to the start and will come back today in review.');
   }
 
   function vDaily() {
@@ -1057,20 +1164,20 @@
         '<h1 class="title">' + A('لسه ما اتعلمتش جمل', 'No phrases learned yet') + '</h1>' +
         '<p class="sub">' + A('التحدي بيجيب خمس جمل من اللي اتعلمتهم. ابدأ درس الأول وارجعله.',
           'The challenge picks five phrases you have learned. Start a lesson first and come back.') + '</p>' +
-        '<button class="btn primary" data-act="go-learn">' + A('تعلّم جمل جديدة', 'Learn new phrases') + '</button>' +
+        '<button class="btn primary" data-act="go-learn">' + t('learnNew') + '</button>' +
         '</div>';
       setTab('home'); return;
     }
     if (!chal) chal = buildChal();
     var total = chal.items.length, answered = chalAnswered(), right = chalRight();
-    var h = '<h1 class="title">' + A('تحدي الخمس جمل', 'Five-phrase challenge') + '</h1>' +
+    var h = '<h1 class="title">' + t('challenge') + '</h1>' +
       '<p class="sub">' + A(total + ' جمل من اللي اتعلمتهم. اسمع الجملة وقول معناها لنفسك، وبعدين دوس.',
         total + ' phrases you have learned. Listen to each one, say the meaning to yourself, then tap.') + '</p>';
     if (answered === total) {
       h += '<div class="card flat ch-done-card"><b>' + A('عرفت ' + right + ' من ' + total, 'You knew ' + right + ' of ' + total) + '</b>' +
         '<p>' + chalSummary(right, total) + '</p>' +
-        '<button class="btn primary mt" data-act="ch-done">' + A('تمام', 'Done') + '</button>' +
-        '<button class="btn ghost" data-act="ch-again">' + A('جرّب تاني', 'Try again') + '</button></div>';
+        '<button class="btn primary mt" data-act="ch-done">' + t('done') + '</button>' +
+        '<button class="btn ghost" data-act="ch-again">' + t('tryAgain') + '</button></div>';
     }
     chal.items.forEach(function (row) {
       var p = BY_ID[row.id];
@@ -1078,12 +1185,12 @@
       h += '<div class="ch-row">' +
         '<div class="ch-t">' + esc(p.t) + '</div>' +
         '<div class="ch-line">' +
-        '<span class="badge ' + p.lang + '"><b class="code">' + (p.lang === 'so' ? 'SO' : 'ES') + '</b></span>' +
+        codeBadge(p.lang) +
         audioRow(p, true) +
         '</div>' +
         (row.ans === 0
-          ? '<div class="ch-acts"><button class="btn hard" data-act="ch-hard" data-id="' + esc(p.id) + '">' + A('صعبة', 'Hard') + '</button><button class="btn good" data-act="ch-good" data-id="' + esc(p.id) + '">' + A('عرفتها', 'I knew it') + '</button></div>'
-          : '<div class="ch-state">' + (row.ans === 1 ? A('✓ عرفتها', '✓ I knew it') : A('✗ صعبة', '✗ Hard')) + ' · ' + esc(glossOf(p)) + '</div>') +
+          ? '<div class="ch-acts"><button class="btn hard" data-act="ch-hard" data-id="' + esc(p.id) + '">' + t('hard') + '</button><button class="btn good" data-act="ch-good" data-id="' + esc(p.id) + '">' + t('knew') + '</button></div>'
+          : '<div class="ch-state">' + (row.ans === 1 ? '✓ ' + t('knew') : '✗ ' + t('hard')) + ' · ' + esc(glossOf(p)) + '</div>') +
         '</div>';
     });
     view.innerHTML = h;
@@ -1095,7 +1202,7 @@
   function vLibrary() {
     var lib = libList();
     var added = lib.filter(function (p) { return S.lib && S.lib[p.id]; }).length;
-    var h = '<h1 class="title">' + A('مكتبة التسجيلات', 'Recording library') + '</h1>' +
+    var h = '<h1 class="title">' + t('library') + '</h1>' +
       '<p class="sub">' + A(lib.length + ' جملة زيادة بتسجيلات بشرية. مش جزء من المنهج، فمش بتتحسب في تقدمك ولا في المراجعة، إلا اللي تضيفه بنفسك.',
         pl(lib.length, 'extra phrase', 'extra phrases') + ' with human recordings. They are not part of the course, so they do not count toward your progress or your review unless you add them yourself.') + '</p>' +
       (added ? '<p class="note">' + A('ضفت ' + added + ' جملة من المكتبة للتعلّم.',
@@ -1134,7 +1241,7 @@
       ? A('كل حاجة محفوظة على تليفونك، حتى لو قفلت التطبيق.', 'Everything is saved on your phone, even if you close the app.')
       : A('المتصفح رافض يخزّن التقدم (مساحة مقفولة أو الذاكرة مليانة). التطبيق شغّال، بس اللي هتعمله هيضيع لو قفلته.',
         'The browser is refusing to store your progress (storage locked or memory full). The app works, but what you do will be lost if you close it.');
-    var h = '<h1 class="title">' + A('تقدّمي', 'Progress') + '</h1><p class="sub">' + sub + '</p>' +
+    var h = '<h1 class="title">' + t('progress') + '</h1><p class="sub">' + sub + '</p>' +
       '<div class="stats">' +
       '<div class="stat"><b>' + started + '</b><span>' + A('بدأت تعلمها', 'Started') + '</span></div>' +
       '<div class="stat"><b>' + mastered + '</b><span>' + A('متقنة', 'Mastered') + '</span></div>' +
@@ -1154,12 +1261,12 @@
     h += '<div class="card flat"><div class="lc-top" style="margin-bottom:6px"><b>' + A('المحتوى', 'Content') + '</b><span class="note">' + A((courseN + libN) + ' جملة', pl(courseN + libN, 'phrase', 'phrases')) + '</span></div>' +
       '<p class="note">' + A('المنهج ' + courseN + ' جملة · المكتبة ' + libN + ' جملة' + (libAdded ? '، منها ' + libAdded + ' ضفتها للتعلّم' : '') + '.',
         'Course: ' + courseN + ' · Library: ' + libN + (libAdded ? ', of which you added ' + libAdded + ' to your learning' : '') + '.') + '</p>' +
-      '<button class="btn ghost small mt" data-act="library">' + A('مكتبة التسجيلات', 'Recording library') + '</button></div>';
+      '<button class="btn ghost small mt" data-act="library">' + t('library') + '</button></div>';
 
     h += '<div class="card flat"><h2>' + A('الصوت من غير نت', 'Audio offline') + '</h2>' +
       '<p>' + A('أي جملة بتسمعها بتتخزن على تليفونك لوحدها. وتقدر تنزّل الباقي مرة واحدة عشان كله يشتغل من غير نت.',
         'Every phrase you listen to is saved on your phone by itself. You can also download the rest in one go so it all works without a connection.') + '</p>' +
-      '<button class="btn mt" id="dlAudio" data-act="dl-audio">' + A('حمّل باقي الأصوات (' + audioTotal() + ')', 'Download the rest of the audio (' + audioTotal() + ')') + '</button>' +
+      '<button class="btn mt" id="dlAudio" data-act="dl-audio">' + dlLabel(audioTotal()) + '</button>' +
       '<div class="note mt" id="dlNote">' + A('بنجهّز العدد…', 'Counting what is saved…') + '</div>' +
       '</div>';
 
@@ -1192,7 +1299,7 @@
   }
   function vSources() {
     var h = '<h1 class="title">' + A('المصادر والتراخيص', 'Sources and licences') + '</h1>' +
-      '<div class="card flat"><h2>' + A('مكتبة التسجيلات', 'Recording library') + '</h2>' +
+      '<div class="card flat"><h2>' + t('library') + '</h2>' +
       '<p>' + A(libList().length + ' جملة بشرية زيادة، مش جزء من المنهج. اسمعها براحتك، وضيف اللي يعجبك للتعلّم فيدخل المراجعة.',
         libList().length + ' extra phrases with human recordings, not part of the course. Listen to them freely, and add any you like to your learning and they join the review.') + '</p>' +
       '<button class="btn ghost small mt" data-act="library">' + A('افتح المكتبة (' + libList().length + ')', 'Open the library (' + libList().length + ')') + '</button></div>' +
@@ -1277,7 +1384,7 @@
     if (name === 'quiz') return vQuiz(arg);
     if (name === 'write') return vWrite(arg);
     if (name === 'daily') return vDaily();
-    if (name === 'review') { if (!queue) queue = buildQueue(false); return vReview(); }
+    if (name === 'review') return vReview();
     if (name === 'me') return vMe();
     if (name === 'sources') return vSources();
     if (name === 'library') return vLibrary();
@@ -1455,6 +1562,12 @@
       if (ic) ic.parentNode.removeChild(ic);
       return;
     }
+    if (act === 'upd-apply') { applyUpdate(); return; }
+    if (act === 'upd-hide') {
+      try { localStorage.setItem(UPD_KEY, updShown || 'waiting'); } catch (e) {}
+      hideUpdBar();
+      return;
+    }
     if (act === 'check-update') { checkUpdate(); return; }
     if (act === 'share') { shareApp(); return; }
     if (act === 'reset') {
@@ -1470,6 +1583,8 @@
 
   /* ---------------- offline audio ---------------- */
   function audioTotal() { return ALL.filter(function (p) { return p.a; }).length; }
+  /* the download button, drawn once and re-labelled as files arrive */
+  function dlLabel(n) { return A('حمّل باقي الأصوات (' + n + ')', 'Download the rest of the audio (' + n + ')'); }
   function audioCachedCount() {
     if (!('caches' in window)) return Promise.resolve(null);
     return caches.open('hamsa-audio').then(function (c) { return c.keys(); }).then(function (keys) {
@@ -1487,7 +1602,7 @@
         return;
       }
       if (note) note.textContent = A('متخزن على الجهاز: ' + n + ' من ' + total, 'Saved on this device: ' + n + ' of ' + total);
-      if (btn) btn.textContent = (n >= total) ? A('الأصوات كلها محمّلة', 'All the audio is downloaded') : A('حمّل باقي الأصوات (' + (total - n) + ')', 'Download the rest (' + (total - n) + ')');
+      if (btn) btn.textContent = (n >= total) ? t('allAudio') : dlLabel(total - n);
     });
   }
   function downloadAudio() {
@@ -1502,7 +1617,7 @@
       try { localStorage.setItem('lisan.audio', String(done)); } catch (e) {}
       if (btn) {
         btn.disabled = false;
-        btn.textContent = (failed === 0) ? A('الأصوات كلها محمّلة', 'All the audio is downloaded') : A('كمّل التنزيل (' + failed + ' فاضل)', 'Continue the download (' + failed + ' left)');
+        btn.textContent = (failed === 0) ? t('allAudio') : A('كمّل التنزيل (' + failed + ' فاضل)', 'Continue the download (' + failed + ' left)');
       }
       if (failed) toast(A('اتحمّل ' + done + ' من ' + total + '، و' + failed + ' فشلوا. جرّب تاني.',
         'Downloaded ' + done + ' of ' + total + ', and ' + failed + ' failed. Try again.'));
@@ -1582,13 +1697,22 @@
       if (!hadController) { hadController = true; return; }
       try { localStorage.setItem('lisan.updated', '1'); } catch (e) {}
     });
-    setTimeout(function () {
-      navigator.serviceWorker.getRegistration().then(function (reg) {
-        if (!reg) return;
-        reg.update().catch(function () {});
-        if (reg.waiting) { try { reg.waiting.postMessage({ type: 'skip-waiting' }); } catch (e) {} }
-      }).catch(function () {});
-    }, 2500);
+    /* ready, not getRegistration: on a first visit the registration is created by
+       the inline script on load, so looking too early would find nothing. Listen
+       before asking, so a worker that installs immediately is not missed. */
+    navigator.serviceWorker.ready.then(function (reg) {
+      watchUpdates(reg);
+      setTimeout(function () {
+        reg.update().catch(function () {}).then(function () { offerUpdate(reg.waiting); });
+      }, 2500);
+      /* a last safety net: a waiting worker is also caught here, so a bar is never
+         missed because an event landed early. A property read every few seconds. */
+      setInterval(function () {
+        navigator.serviceWorker.getRegistration().then(function (r) {
+          if (r && r.waiting) offerUpdate(r.waiting);
+        }).catch(function () {});
+      }, 4000);
+    }).catch(function () {});
   }
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
@@ -1615,6 +1739,7 @@
       appMsg = A('التطبيق اتحدّث لآخر نسخة', 'The app updated to the latest version') + CHECK;
     }
   } catch (e) {}
+  mountUpdBar();
   applyDir();
   route();
 })();
