@@ -112,7 +112,7 @@ p.sub{margin:0 0 18px; color:var(--mut); font-size:15px}
 .unit .grow{flex:1; min-width:0}
 .unit .nm{display:block; font-weight:700; font-size:16px}
 .unit .ct{display:block; color:var(--mut); font-size:13.5px; margin-top:2px}
-.unit .pct{font-size:14px; font-weight:800; color:var(--mut); min-width:44px; text-align:left}
+.unit .pct{font-size:14px; font-weight:800; color:var(--mut); min-width:44px; text-align:end}
 .unit.done .pct{color:var(--so)}
 
 /* ---------- lesson / review card ---------- */
@@ -159,7 +159,7 @@ p.sub{margin:0 0 18px; color:var(--mut); font-size:15px}
 
 /* ---------- quiz ---------- */
 .opt{
-  display:block; width:100%; text-align:right;
+  display:block; width:100%; text-align:start;
   padding:16px 18px; margin-bottom:10px; min-height:var(--tap);
   background:var(--card2); border:1px solid var(--line);
   border-radius:14px; color:var(--tx); font-size:17px; font-weight:600;
@@ -284,7 +284,7 @@ details.credits li span{color:#8b98a8;font-size:12px}
 .ic-txt b{font-size:14.5px;line-height:1.4}
 .ic-txt span{font-size:12.5px;line-height:1.6;color:#8b98a8}
 .install-card .btn{flex:0 0 auto;width:auto;padding:11px 16px;font-size:14px;margin:0}
-.overlay .modal ol.steps{text-align:start;margin:4px 18px 14px 0}
+.overlay .modal ol.steps{text-align:start;margin:4px 0 14px;margin-inline-start:18px}
 .overlay .modal .steps li{margin:0 0 6px}
 
 /* storage warning card */
@@ -375,3 +375,25 @@ details.tip.grammar summary:before{color:#fbbf24}
 .audio-row.sm .speed{min-height:40px; min-width:58px; font-size:13px}
 
 
+
+/* ---------- interface language switch ---------- */
+.lang-switch{
+  display:flex; gap:4px; padding:4px; margin:0 0 14px;
+  background:#131c26; border:1px solid var(--line); border-radius:999px;
+  width:max-content;
+}
+.ls-btn{
+  appearance:none; border:0; background:none; font:inherit; font-size:13.5px; font-weight:700;
+  color:var(--mut); padding:7px 16px; border-radius:999px; min-height:36px;
+  cursor:pointer; font-family:inherit;
+}
+.ls-btn.on{background:var(--teal); color:#05231d}
+.ls-btn:active{filter:brightness(1.1)}
+
+/* ---------- left-to-right (English) ---------- */
+html[dir=ltr] .chev{transform:none}
+html[dir=ltr] .target,
+html[dir=ltr] .ch-t,
+html[dir=ltr] .lib-t{direction:ltr}
+html[dir=ltr] .meaning{direction:ltr}
+html[dir=ltr] .brand .logo{letter-spacing:.2px}

@@ -38,10 +38,41 @@
     if (s.v !== 2) migrated = true;
     var chal = (s.chal && typeof s.chal.day === 'number' && typeof s.chal.total === 'number') ? s.chal : null;
     var lib = (s.lib && typeof s.lib === 'object' && !Array.isArray(s.lib)) ? s.lib : {};
-    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null, chal: chal, lib: lib };
+    return { v: 2, p: p, daily: daily, streak: streak, cur: s.cur || null, chal: chal, lib: lib, lang: (s.lang === 'en' ? 'en' : 'ar') };
   }
   var S = load();
   if (migrated) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  /* ---------------- interface language ----------------
+     Arabic is the default. A(ar, en) picks the pair where the text is drawn, so a
+     screen reads in one language or the other with nothing to keep in sync. */
+  var LANG = (S.lang === 'en') ? 'en' : 'ar';
+  function A(ar, en) { return LANG === 'en' ? en : ar; }
+  function pl(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function langNameT(lang) { return lang === 'so' ? A('الصومالية', 'Somali') : A('الإسبانية', 'Spanish'); }
+  function applyDir() {
+    var el = document.documentElement;
+    el.setAttribute('lang', LANG);
+    el.setAttribute('dir', LANG === 'en' ? 'ltr' : 'rtl');
+    document.title = A('همسة — إسباني وصومالي', 'Hamsa — Spanish & Somali');
+    var labels = { home: A('الرئيسية', 'Home'), learn: A('تعلّم', 'Learn'), review: A('مراجعة', 'Review'), me: A('تقدّمي', 'Progress') };
+    Array.prototype.forEach.call(document.querySelectorAll('.nav-btn'), function (b) {
+      var k = b.getAttribute('data-tab');
+      var sp = b.querySelector('.nl');
+      if (sp && labels[k]) sp.textContent = labels[k];
+    });
+    var logo = document.querySelector('.logo');
+    if (logo) logo.textContent = A('همسة', 'Hamsa');
+    var nav = document.getElementById('nav');
+    if (nav) nav.setAttribute('aria-label', A('التنقل', 'Navigation'));
+  }
+  function setLang(l) {
+    LANG = (l === 'en') ? 'en' : 'ar';
+    S.lang = LANG;
+    save();
+    applyDir();
+    route();
+  }
   var storageOk = true;
   var storageWarned = false;
   (function probe() {
@@ -56,7 +87,7 @@
       storageOk = false;
       if (!storageWarned) {
         storageWarned = true;
-        toast('التقدم مش بيتحفظ: المتصفح رافض يخزّن.');
+        toast(A('التقدم مش بيتحفظ: المتصفح رافض يخزّن.', 'Progress is not being saved: the browser is refusing storage.'));
       }
     }
   }
@@ -88,25 +119,25 @@
     if (el) el.innerHTML = appMsg;
   }
   function appSectionHTML() {
-    var h = '<div class="card flat" id="appCard"><h2>التطبيق</h2>';
+    var h = '<div class="card flat" id="appCard"><h2>' + A('التطبيق', 'App') + '</h2>';
     if (isStandalone()) {
-      h += '<p class="note">انت شغّال من «همسة» اللي على الشاشة الرئيسية. التثبيت مش محتاج تاني.</p>';
+      h += '<p class="note">' + A('انت شغّال من «همسة» اللي على الشاشة الرئيسية. التثبيت مش محتاج تاني.', 'You are running the installed Hamsa from your home screen. Nothing else to install.') + '</p>';
     } else {
-      h += '<p>ثبّت «همسة» على الشاشة الرئيسية، وهتفتح زي أي تطبيق من غير شريط العنوان.</p>' +
-        '<div class="app-btns"><button class="btn" data-act="install">ثبّت التطبيق على الشاشة الرئيسية</button></div>';
+      h += '<p>' + A('ثبّت «همسة» على الشاشة الرئيسية، وهتفتح زي أي تطبيق من غير شريط العنوان.', 'Add Hamsa to your home screen and it opens like any app, with no address bar.') + '</p>' +
+        '<div class="app-btns"><button class="btn" data-act="install">' + A('ثبّت التطبيق على الشاشة الرئيسية', 'Install on the home screen') + '</button></div>';
     }
     h += '<div class="app-btns">' +
-      '<button class="btn ghost" data-act="check-update">حدّث التطبيق</button>' +
-      '<button class="btn ghost" data-act="share">شارك التطبيق</button>' +
+      '<button class="btn ghost" data-act="check-update">' + A('حدّث التطبيق', 'Check for update') + '</button>' +
+      '<button class="btn ghost" data-act="share">' + A('شارك التطبيق', 'Share the app') + '</button>' +
       '</div><div class="note mt" id="appNote">' + appMsg + '</div></div>';
     return h;
   }
   function homeInstallHTML() {
     if (isStandalone()) return '';
     return '<div class="card flat install-card"><div class="ic-row">' +
-      '<div class="ic-txt"><b>ثبّت «همسة» على الشاشة الرئيسية</b>' +
-      '<span>هتفتح زي أي تطبيق، من غير شريط العنوان، ومن غير نت.</span></div>' +
-      '<button class="btn" data-act="install">ثبّت</button>' +
+      '<div class="ic-txt"><b>' + A('ثبّت «همسة» على الشاشة الرئيسية', 'Add Hamsa to your home screen') + '</b>' +
+      '<span>' + A('هتفتح زي أي تطبيق، من غير شريط العنوان، ومن غير نت.', 'It opens like an app, with no address bar, and works offline.') + '</span></div>' +
+      '<button class="btn" data-act="install">' + A('ثبّت', 'Install') + '</button>' +
       '</div></div>';
   }
   function refreshHomeInstall() {
@@ -125,12 +156,12 @@
     var w = document.createElement('div');
     w.className = 'overlay';
     w.id = 'stepsCard';
-    w.innerHTML = '<div class="card modal"><h2>تثبيت «همسة»</h2>' +
-      '<p>التثبيت بيتم من قايمة كروم:</p>' +
-      '<ol class="steps"><li>دوس على ⋮ اللي فوق على اليمين.</li>' +
-      '<li>اختار «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</li>' +
-      '<li>دوس «إضافة».</li></ol>' +
-      '<button class="btn" data-act="dismiss-steps">تمام</button></div>';
+    w.innerHTML = '<div class="card modal"><h2>' + A('تثبيت «همسة»', 'Install Hamsa') + '</h2>' +
+      '<p>' + A('التثبيت بيتم من قايمة كروم:', 'Installing is done from the Chrome menu:') + '</p>' +
+      '<ol class="steps"><li>' + A('دوس على ⋮ اللي فوق على اليمين.', 'Tap the ⋮ menu at the top right.') + '</li>' +
+      '<li>' + A('اختار «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».', 'Choose “Add to Home screen” or “Install app”.') + '</li>' +
+      '<li>' + A('دوس «إضافة».', 'Tap “Add”.') + '</li></ol>' +
+      '<button class="btn" data-act="dismiss-steps">' + A('تمام', 'Done') + '</button></div>';
     document.body.appendChild(w);
   }
   function showInstalledCard() {
@@ -139,20 +170,20 @@
     w.className = 'overlay';
     w.id = 'installCard';
     w.innerHTML = '<div class="card modal">' +
-      '<h2>التطبيق اتثبّت' + CHECK + '</h2>' +
-      '<p>اقفل المتصفح وافتح «همسة» من الشاشة الرئيسية للتليفون. الأيقونة هناك، وهتفتح زي أي تطبيق من غير شريط العنوان.</p>' +
-      '<button class="btn" data-act="dismiss-install">تمام</button></div>';
+      '<h2>' + A('التطبيق اتثبّت', 'Installed') + CHECK + '</h2>' +
+      '<p>' + A('اقفل المتصفح وافتح «همسة» من الشاشة الرئيسية للتليفون. الأيقونة هناك، وهتفتح زي أي تطبيق من غير شريط العنوان.', 'Close the browser and open Hamsa from your phone’s home screen. The icon is there, and it opens like any app with no address bar.') + '</p>' +
+      '<button class="btn" data-act="dismiss-install">' + A('تمام', 'Done') + '</button></div>';
     document.body.appendChild(w);
   }
   function checkUpdate() {
-    setAppMsg('بيدوّر على تحديث…');
+    setAppMsg(A('بيدوّر على تحديث…', 'Looking for an update…'));
     if (!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistration) {
-      setAppMsg('المتصفح ده ما بيدعمش التحديث من جوه التطبيق. اقفل التطبيق وافتحه تاني.');
+      setAppMsg(A('المتصفح ده ما بيدعمش التحديث من جوه التطبيق. اقفل التطبيق وافتحه تاني.', 'This browser cannot update the app from inside it. Close the app and open it again.'));
       return;
     }
     var finished = false;
     var guard = setTimeout(function () {
-      finish('الشبكة بطيئة. اقفل التطبيق وافتحه تاني، أو جرّب بعد شوية.');
+      finish(A('الشبكة بطيئة. اقفل التطبيق وافتحه تاني، أو جرّب بعد شوية.', 'The connection is slow. Close the app and open it again, or try in a little while.'));
     }, 9000);
     function finish(msg) {
       if (finished) return;
@@ -164,7 +195,7 @@
       try { if (reg && reg.waiting) reg.waiting.postMessage({ type: 'skip-waiting' }); } catch (e) {}
     }
     navigator.serviceWorker.getRegistration().then(function (reg) {
-      if (!reg) { finish('مفيش نسخة محفوظة على الجهاز. اعمل تحديث للصفحة من المتصفح.'); return; }
+      if (!reg) { finish(A('مفيش نسخة محفوظة على الجهاز. اعمل تحديث للصفحة من المتصفح.', 'No saved copy on this device. Reload the page from the browser.')); return; }
       var reloading = false;
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         reloading = true;
@@ -176,37 +207,38 @@
         setTimeout(function () {
           if (reloading || finished) return;
           if (reg.installing || reg.waiting) {
-            finish('فيه نسخة جديدة، بنفعّلها…');
+            finish(A('فيه نسخة جديدة، بنفعّلها…', 'There is a new version, switching to it…'));
             activate(reg);
           } else {
-            finish('التطبيق محدّث بالفعل، مفيش نسخة أحدث.');
+            finish(A('التطبيق محدّث بالفعل، مفيش نسخة أحدث.', 'The app is already up to date.'));
           }
         }, 1800);
       }).catch(function () {
-        finish('مش قادر أتأكد من التحديث دلوقتي. جرّب تاني بعد شوية.');
+        finish(A('مش قادر أتأكد من التحديث دلوقتي. جرّب تاني بعد شوية.', 'I cannot check for an update right now. Try again in a little while.'));
       });
     }).catch(function () {
-      finish('مش قادر أتأكد من التحديث دلوقتي. جرّب تاني بعد شوية.');
+      finish(A('مش قادر أتأكد من التحديث دلوقتي. جرّب تاني بعد شوية.', 'I cannot check for an update right now. Try again in a little while.'));
     });
   }
 
   function copyLink(url) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(function () {
-        setAppMsg('اللينك اتنسخ' + CHECK + '<br><bdi dir="ltr">' + esc(url) + '</bdi>');
+        setAppMsg(A('اللينك اتنسخ', 'Link copied') + CHECK + '<br><bdi dir="ltr">' + esc(url) + '</bdi>');
       }).catch(function () {
-        setAppMsg('اللينك: <br><bdi dir="ltr">' + esc(url) + '</bdi>');
+        setAppMsg(A('اللينك: ', 'Link: ') + '<br><bdi dir="ltr">' + esc(url) + '</bdi>');
       });
     } else {
-      setAppMsg('اللينك:<br><bdi dir="ltr">' + esc(url) + '</bdi>');
+      setAppMsg(A('اللينك: ', 'Link: ') + '<br><bdi dir="ltr">' + esc(url) + '</bdi>');
     }
   }
   function shareApp() {
     var url = 'https://ahmedshafik5050.github.io/hamsa/';
-    var text = 'همسة: تطبيق بسيط لتعلّم الإسباني والصومالي بكلام يومي.';
+    var text = A('همسة: تطبيق بسيط لتعلّم الإسباني والصومالي بكلام يومي.',
+      'Hamsa: a simple app for learning Spanish and Somali with everyday phrases.');
     if (navigator.share) {
-      navigator.share({ title: 'همسة', text: text, url: url }).then(function () {
-        setAppMsg('اتشارك' + CHECK);
+      navigator.share({ title: A('همسة', 'Hamsa'), text: text, url: url }).then(function () {
+        setAppMsg(A('اتشارك', 'Shared') + CHECK);
       }).catch(function (err) {
         if (err && err.name === 'AbortError') return;
         copyLink(url);
@@ -221,7 +253,7 @@
     LANGS.push(lang);
     L.units.forEach(function (u, ui) {
       u.items.forEach(function (it, i) {
-        var rec = { id: it.id, t: it.t, ar: it.ar, pr: it.pr, a: it.a, h: it.h, hp: it.hp, lang: lang, unitId: u.id, unitTitle: u.title, ui: ui, idx: i, lib: !!u.lib };
+        var rec = { id: it.id, t: it.t, ar: it.ar, en: it.en, pr: it.pr, a: it.a, h: it.h, hp: it.hp, lang: lang, unitId: u.id, unitTitle: u.title, ui: ui, idx: i, lib: !!u.lib };
         ALL.push(rec); BY_ID[it.id] = rec;
       });
     });
@@ -270,7 +302,7 @@
   }
   function langBadge(lang, extra) {
     var code = lang === 'so' ? 'SO' : 'ES';
-    return '<span class="badge ' + lang + '"><b class="code">' + code + '</b>' + esc(D.langs[lang].name) + (extra ? ' · ' + extra : '') + '</span>';
+    return '<span class="badge ' + lang + '"><b class="code">' + code + '</b>' + esc(langNameT(lang)) + (extra ? ' · ' + extra : '') + '</span>';
   }
 
   /* ---------------- audio ---------------- */
@@ -284,19 +316,19 @@
       AU.playbackRate = atRate || speed;
       AU.currentTime = 0;
       var pr = AU.play();
-      if (pr && pr.catch) pr.catch(function () { toast('الصوت مش راضي يشتغل'); });
+      if (pr && pr.catch) pr.catch(function () { toast(A('الصوت مش راضي يشتغل', 'The audio will not play')); });
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
         fetch(src).catch(function () {});
       }
-    } catch (e) { toast('الصوت مش راضي يشتغل'); }
+    } catch (e) { toast(A('الصوت مش راضي يشتغل', 'The audio will not play')); }
   }
   /* play button plus the slow-speed pill that sits beside it */
   function audioRow(it, compact) {
     var src = esc(it.a || '');
     var on = speed !== 1;
     return '<div class="audio-row' + (compact ? ' sm' : '') + '">' +
-      '<button class="play' + (it.a ? '' : ' off') + '" data-act="play" data-src="' + src + '" aria-label="اسمع">' + svg('play') + '</button>' +
-      '<button class="speed' + (on ? ' on' : '') + '" data-act="slow" data-src="' + src + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="اسمع على مهلك">0.75×</button>' +
+      '<button class="play' + (it.a ? '' : ' off') + '" data-act="play" data-src="' + src + '" aria-label="' + A('اسمع', 'Play') + '">' + svg('play') + '</button>' +
+      '<button class="speed' + (on ? ' on' : '') + '" data-act="slow" data-src="' + src + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + A('اسمع على مهلك', 'Play slowly') + '">0.75×</button>' +
       '</div>';
   }
   function paintSpeed() {
@@ -352,6 +384,63 @@
     save();
   }
 
+  /* ---------------- English for the course structure ----------------
+     Unit titles, unit tips and the grammar notes in English. Kept here, apart from
+     data.js, so the Arabic content and the English text never edit each other. */
+  var EN_UNITS = {
+    'so-u1': 'Greetings', 'so-u2': 'Introducing yourself', 'so-u3': 'Family',
+    'so-u4': 'Food and drink', 'so-u5': 'Numbers and money', 'so-u6': 'Market and emergencies',
+    'so-u7': 'Everyday phrases', 'so-u8': 'Home', 'so-u9': 'Time',
+    'so-u10': 'Restaurant and ordering', 'so-u11': 'Work', 'so-u12': 'Health and the doctor',
+    'so-u13': 'Travel and transport', 'so-u14': 'Night greetings and goodbyes',
+    'so-u15': 'Family and relatives', 'so-hx': 'Extra human recordings',
+    'es-u1': 'Greetings', 'es-u2': 'Introducing yourself', 'es-u3': 'Family',
+    'es-u4': 'Food and drink', 'es-u5': 'Numbers and money', 'es-u6': 'Market and emergencies',
+    'es-u7': 'Everyday phrases', 'es-u8': 'Home', 'es-u9': 'Time',
+    'es-u10': 'Restaurant and ordering', 'es-u11': 'Work', 'es-u12': 'Health and the doctor',
+    'es-u13': 'Travel and transport', 'es-u14': 'Night greetings and goodbyes',
+    'es-u15': 'Family and relatives', 'es-hx': 'Extra human recordings'
+  };
+  var EN_TIPS = {
+    'so-u1': 'In Somali, C sounds like the Arabic ʿayn (Caano), X like a hard h (Xaaji), and Q like a deep q from the throat. Long vowels are their own thing: aa, ee, ii, oo, uu are written with a double letter and held longer than a short vowel, and length changes the meaning — caano (aa), wiil (ii), buug (uu), and the pair dal (country) and daal (tired). DH is a Somali d: say d, but lift the tip of the tongue and pull it a little back toward the roof of the mouth. It is not the Arabic th or d sounds.',
+    'so-u3': 'Possession in Somali comes as a suffix on the end of the word: Hooyo = mother, Hooyaday = my mother (-day). Guri = house, Gurigayga = my house.',
+    'so-u5': 'Watch the doubled consonant in Saddex (three) and Siddeed (eight): the repeated dd presses and holds the sound.',
+    'so-u14': 'In Somali, C sounds like the Arabic ʿayn (Caano), X like a hard h (Xaaji), and Q like a deep q from the throat. A doubled letter such as aa simply holds the sound longer.',
+    'so-hx': 'Phrases from the older version that have a real human recording and are not part of the lessons.',
+    'es-u1': 'H is always silent in Spanish: Hola sounds like «ola». J comes from the throat like the Arabic kh: ojo.',
+    'es-u3': 'El for masculine nouns and la for feminine ones: el padre (father), la madre (mother). Mi means «my»: mi madre = my mother.',
+    'es-u5': 'In Spain, C before E or I sounds like «th» in «think», and Z does too: cinco, gracias. C before A, O or U is a hard k: casa. Latin America says «s» for both; this app follows Spain.',
+    'es-u14': 'H is always silent in Spanish: Hola sounds like «ola». J comes from the throat like the Arabic kh: ojo.',
+    'es-hx': 'Phrases from the older version that have a real human recording and are not part of the lessons.'
+  };
+  var EN_GRAMMAR = {
+    'es-u2': {
+      t: 'Ser or estar?',
+      b: 'Ser is for origin and lasting qualities: Soy de Egipto = I am from Egypt. Estar is for state, place and what is happening now: Estoy bien, Estoy en casa, Estoy aprendiendo español. So «I am Egyptian» takes soy, while «I am at home» or «I am happy right now» takes estoy.'
+    },
+    'es-u3': {
+      t: 'Masculine and feminine',
+      b: 'Gender runs through the noun, the article and the adjective together, not the noun alone: el niño pequeño, la casa pequeña. Most words ending in -o are masculine and most ending in -a are feminine, with a few exceptions: el día is masculine, la mano is feminine. La suegra means mother-in-law.'
+    },
+    'es-u4': {
+      t: 'el agua and the letters before it',
+      b: 'Feminine nouns that begin with a stressed a or ha take el in the singular, but they stay feminine: el agua, el águila, el aula, el hacha. The adjective stays feminine too: el agua fría, el águila rápida. In the plural they go back to las: las aguas. The el is about the sound, not about gender.'
+    },
+    'so-u3': {
+      t: 'The pronoun attaches to the word',
+      b: 'In Somali the pronoun attaches to the end of the word instead of standing alone: Hooyo = mother, Hooyaday = my mother, Aabbahay = my father, Qoyskaygu = my family. Object pronouns work the same way: Waan idin jeclahay = I love you (idin = you, plural). Waan / Waad / Wuu / Way at the start of a sentence are subject markers that agree with the person — I, you, he, she — and Way also covers «they».'
+    }
+  };
+  function titleOf(u) { return (LANG === 'en' && EN_UNITS[u.id]) ? EN_UNITS[u.id] : u.title; }
+  function tipOf(u) { return LANG === 'en' ? (EN_TIPS[u.id] || '') : u.tip; }
+  function grammarOf(id) {
+    if (LANG === 'en') return EN_GRAMMAR[id] || null;
+    return GRAMMAR[id] || null;
+  }
+  function unitTitleById(id) { var f = findUnit(id); return f ? titleOf(f.unit) : id; }
+  function glossOf(p) { return (LANG === 'en' && p && p.en) ? p.en : (p ? p.ar : ''); }
+  function pronOf(p) { return LANG === 'en' ? '' : (p ? p.pr : ''); }
+
   /* ---------------- grammar notes --------------
      Keyed by unit id so the phrase data itself stays untouched. Shown once,
      at the top of the unit it belongs to, collapsed. */
@@ -397,58 +486,68 @@
     chip.hidden = !(S.streak.n > 0);
   }
   function audioTag(it) {
-    if (it.h) return '<span class="tag human">' + svg('mic') + (it.hp ? 'تسجيل بشري للكلمة' : 'تسجيل بشري') + '</span>';
-    return '<span class="tag gen">' + svg('bot') + 'صوت مولّد</span>';
+    if (it.h) return '<span class="tag human">' + svg('mic') + (it.hp ? A('تسجيل بشري للكلمة', 'human recording of the word') : A('تسجيل بشري', 'human recording')) + '</span>';
+    return '<span class="tag gen">' + svg('bot') + A('صوت مولّد', 'generated audio') + '</span>';
   }
 
   /* ---------------- views ---------------- */
+  function langSwitchHTML() {
+    return '<div class="lang-switch" role="group" aria-label="' + A('لغة التطبيق', 'App language') + '">' +
+      '<button class="ls-btn' + (LANG === 'ar' ? ' on' : '') + '" data-act="lang" data-lang="ar" aria-pressed="' + (LANG === 'ar') + '">العربية</button>' +
+      '<button class="ls-btn' + (LANG === 'en' ? ' on' : '') + '" data-act="lang" data-lang="en" aria-pressed="' + (LANG === 'en') + '">English</button>' +
+      '</div>';
+  }
+
   function vHome() {
     var due = dueList().length;
     var learnedToday = (S.daily.n.so || 0) + (S.daily.n.es || 0);
     var newLeftAll = newLeft('so') + newLeft('es');
-    var h = '';
+    var h = langSwitchHTML();
     var lc = learnedCount();
-    var chalLabel = lc >= 5 ? 'تحدي الخمس جمل' : (lc > 0 ? 'تحدي سريع (' + jumalAr(lc) + ')' : 'تحدي الخمس جمل');
+    var chalLabel = lc >= 5 ? A('تحدي الخمس جمل', 'Five-phrase challenge')
+      : (lc > 0 ? A('تحدي سريع (' + jumalAr(lc) + ')', 'Quick challenge (' + pl(lc, 'phrase', 'phrases') + ')') : A('تحدي الخمس جمل', 'Five-phrase challenge'));
     var chalToday = !!(S.chal && S.chal.day === todayNum());
 
     if (S.cur && BY_ID[S.cur.id]) {
       var c = BY_ID[S.cur.id];
       h += '<div class="card flat resume">' +
-        '<div class="note">كمّل من حيث ما وقفت</div>' +
-        '<div class="rs-t">' + esc(c.unitTitle) + '</div>' +
-        '<button class="btn ghost mt" data-act="resume">كمّل الدرس ' + svg('back') + '</button>' +
+        '<div class="note">' + A('كمّل من حيث ما وقفت', 'Pick up where you stopped') + '</div>' +
+        '<div class="rs-t">' + esc(unitTitleById(c.unitId)) + '</div>' +
+        '<button class="btn ghost mt" data-act="resume">' + A('كمّل الدرس ', 'Continue the lesson ') + svg('back') + '</button>' +
         '</div>';
     }
 
     h += '<div class="card plan">' +
-      '<div class="big"><b>' + due + '</b><span>جملة مستنية المراجعة</span></div>' +
-      '<div class="meta">اتعلمت النهاردة ' + learnedToday + ' · فاضل ' + newLeftAll + ' جملة جديدة</div>' +
-      '<button class="btn primary" data-act="start">' + (due > 0 ? 'ابدأ المراجعة' : 'ابدأ درس جديد') + '</button>' +
+      '<div class="big"><b>' + due + '</b><span>' + A('جملة مستنية المراجعة', 'phrases waiting for review') + '</span></div>' +
+      '<div class="meta">' + A('اتعلمت النهاردة ' + learnedToday + ' · فاضل ' + newLeftAll + ' جملة جديدة',
+        'Learned today: ' + learnedToday + ' · ' + pl(newLeftAll, 'new phrase', 'new phrases') + ' left') + '</div>' +
+      '<button class="btn primary" data-act="start">' + (due > 0 ? A('ابدأ المراجعة', 'Start review') : A('ابدأ درس جديد', 'Start a new lesson')) + '</button>' +
       '<button class="btn ghost" data-act="daily">' + chalLabel + '</button>' +
-      (chalToday ? '<div class="note mt">آخر تحدي النهاردة: عرفت ' + S.chal.right + ' من ' + S.chal.total + '</div>' : '') +
+      (chalToday ? '<div class="note mt">' + A('آخر تحدي النهاردة: عرفت ' + S.chal.right + ' من ' + S.chal.total,
+        "Today's last challenge: " + S.chal.right + ' of ' + S.chal.total) + '</div>' : '') +
       '</div>';
     h += '<div id="homeInstallSlot">' + homeInstallHTML() + '</div>';
 
-    h += '<div class="sec-h">اللغات</div>';
+    h += '<div class="sec-h">' + A('اللغات', 'Languages') + '</div>';
     LANGS.forEach(function (lang) {
       var L = D.langs[lang];
       var seen = langSeen(lang), tot = langTotal(lang);
       h += '<a class="lang-tile ' + lang + '" href="#units/' + lang + '">' +
         '<span class="code-lg ' + lang + '">' + (lang === 'so' ? 'SO' : 'ES') + '</span>' +
-        '<span class="grow"><span class="nm">' + esc(L.name) + '</span>' +
-        '<span class="pg">' + seen + ' من ' + tot + ' جملة</span>' +
+        '<span class="grow"><span class="nm">' + esc(langNameT(lang)) + '</span>' +
+        '<span class="pg">' + A(seen + ' من ' + tot + ' جملة', seen + ' of ' + pl(tot, 'phrase', 'phrases')) + '</span>' +
         '<span class="bar ' + lang + '"><i style="width:' + pct(seen, tot) + '%"></i></span></span>' +
         '<span class="chev">' + svg('back') + '</span></a>';
     });
 
-    h += '<p class="made">يشتغل من غير نت · <button class="made-link" data-act="sources">المصادر والاعتمادات</button></p>';
+    h += '<p class="made">' + A('يشتغل من غير نت · ', 'Works offline · ') + '<button class="made-link" data-act="sources">' + A('المصادر والاعتمادات', 'Sources and credits') + '</button></p>';
     view.innerHTML = h;
     setTab('home');
     updateStreak();
   }
 
   function vLearn() {
-    var h = '<h1 class="title">تعلّم</h1><p class="sub">اختار اللغة اللي عايز تبدأ بيها.</p>';
+    var h = '<h1 class="title">' + A('تعلّم', 'Learn') + '</h1><p class="sub">' + A('اختار اللغة اللي عايز تبدأ بيها.', 'Choose the language you want to start with.') + '</p>';
     LANGS.forEach(function (lang) {
       var L = D.langs[lang];
       var seen = langSeen(lang), tot = langTotal(lang);
@@ -456,10 +555,11 @@
       h += '<a class="card flat lang-card ' + lang + '" href="#units/' + lang + '">' +
         '<div class="lc-top">' +
         '<span class="code-lg ' + lang + '">' + (lang === 'so' ? 'SO' : 'ES') + '</span>' +
-        '<div class="lc-grow"><div class="nm">' + esc(L.name) + '</div>' +
-        '<div class="note">' + langUnits(lang).length + ' وحدة · ' + tot + ' جملة</div></div>' +
+        '<div class="lc-grow"><div class="nm">' + esc(langNameT(lang)) + '</div>' +
+        '<div class="note">' + A(langUnits(lang).length + ' وحدة · ' + tot + ' جملة',
+          pl(langUnits(lang).length, 'unit', 'units') + ' · ' + pl(tot, 'phrase', 'phrases')) + '</div></div>' +
         '<span class="chev">' + svg('back') + '</span></div>' +
-        '<div class="lc-next">اللي جاي: ' + esc(nu.title) + '</div>' +
+        '<div class="lc-next">' + A('اللي جاي: ', 'Next: ') + esc(titleOf(nu)) + '</div>' +
         '<div class="bar ' + lang + '"><i style="width:' + pct(seen, tot) + '%"></i></div>' +
         '</a>';
     });
@@ -470,16 +570,18 @@
   function vUnits(lang) {
     var L = D.langs[lang];
     if (!L) { navigate('#learn'); return; }
-    var h = '<h1 class="title">' + esc(L.name) + '</h1>' +
-      '<p class="sub">' + langSeen(lang) + ' من ' + langTotal(lang) + ' جملة اتعلمتها.</p>' +
-      (lang === 'so' ? '<p class="note so-note">النص الصومالي لسه ما راجعهوش ناطق أصلي.</p>' : '');
+    var h = '<h1 class="title">' + esc(langNameT(lang)) + '</h1>' +
+      '<p class="sub">' + A(langSeen(lang) + ' من ' + langTotal(lang) + ' جملة اتعلمتها.',
+        'You have learned ' + langSeen(lang) + ' of ' + pl(langTotal(lang), 'phrase', 'phrases') + '.') + '</p>' +
+      (lang === 'so' ? '<p class="note so-note">' + A('النص الصومالي لسه ما راجعهوش ناطق أصلي.', 'The Somali text has not been checked by a native speaker yet.') + '</p>' : '');
     langUnits(lang).forEach(function (u, i) {
       var seen = unitSeen(u), tot = u.items.length, done = seen === tot;
       h += '<a class="unit' + (done ? ' done' : '') + '" href="#lesson/' + u.id + '">' +
         '<span class="ic ' + lang + '">' + (done ? svg('check') : (i + 1)) + '</span>' +
-        '<span class="grow"><span class="nm">' + esc(u.title) + '</span>' +
-        '<span class="ct">' + tot + ' جملة' + (seen ? ' · خلصت ' + seen : '') + '</span></span>' +
-        '<span class="pct">' + (done ? 'تم' : seen + '/' + tot) + '</span></a>';
+        '<span class="grow"><span class="nm">' + esc(titleOf(u)) + '</span>' +
+        '<span class="ct">' + A(tot + ' جملة' + (seen ? ' · خلصت ' + seen : ''),
+          pl(tot, 'phrase', 'phrases') + (seen ? ' · ' + seen + ' done' : '')) + '</span></span>' +
+        '<span class="pct">' + (done ? A('تم', 'done') : seen + '/' + tot) + '</span></a>';
     });
     view.innerHTML = h;
     setTab('learn');
@@ -517,25 +619,26 @@
     var dots = '';
     for (var i = 0; i < lesson.unit.items.length; i++) dots += '<i class="' + (i <= lesson.idx ? 'on' : '') + '"></i>';
     var long = it.t.length > 16 ? ' long' : '';
-    var tip = (lesson.idx === 0 && lesson.unit.tip)
-      ? '<details class="tip"><summary>شرح النطق</summary><p>' + esc(lesson.unit.tip) + '</p></details>' : '';
-    var g = GRAMMAR[lesson.unit.id];
+    var tipText = tipOf(lesson.unit);
+    var tip = (lesson.idx === 0 && tipText)
+      ? '<details class="tip"><summary>' + A('شرح النطق', 'How to say it') + '</summary><p>' + esc(tipText) + '</p></details>' : '';
+    var g = grammarOf(lesson.unit.id);
     var grammar = g
       ? '<details class="tip grammar" data-unit="' + esc(lesson.unit.id) + '"' + (gOpen[lesson.unit.id] ? ' open' : '') + '>' +
-        '<summary>قاعدة: ' + esc(g.t) + '</summary><p>' + esc(g.b) + '</p></details>' : '';
+        '<summary>' + A('قاعدة: ', 'Rule: ') + esc(g.t) + '</summary><p>' + esc(g.b) + '</p></details>' : '';
     var h = '<div class="stage">' +
       '<div class="prog">' + dots + '</div>' +
       tip +
       grammar +
       '<div class="phrase">' +
-      langBadge(lesson.lang, (lesson.idx + 1) + ' من ' + lesson.unit.items.length) +
+      langBadge(lesson.lang, A((lesson.idx + 1) + ' من ' + lesson.unit.items.length, (lesson.idx + 1) + ' of ' + lesson.unit.items.length)) +
       '<div class="target' + long + '">' + esc(it.t) + '</div>' +
       audioRow(it) +
-      '<div class="meaning">' + esc(it.ar) + '</div>' +
-      '<div class="pron">' + esc(it.pr) + '</div>' +
+      '<div class="meaning">' + esc(glossOf(it)) + '</div>' +
+      (pronOf(it) ? '<div class="pron">' + esc(pronOf(it)) + '</div>' : '') +
       '<div class="audio-tag">' + audioTag(it) + '</div>' +
       '</div>' +
-      '<button class="btn primary mt" data-act="next">تمام، اللي بعده</button>' +
+      '<button class="btn primary mt" data-act="next">' + A('تمام، اللي بعده', 'Got it, next') + '</button>' +
       '</div>';
     view.innerHTML = h;
     setTab('learn');
@@ -548,11 +651,12 @@
     var u = lesson.unit;
     var h = '<div class="stage center">' +
       '<div class="big-emoji">' + svg('check') + '</div>' +
-      '<h1 class="title">خلصت «' + esc(u.title) + '»</h1>' +
-      '<p class="sub">' + u.items.length + ' جملة. اختبار سريع يسجّل تقدمك أكتر.</p>' +
-      '<button class="btn primary" data-act="quiz">اختبار سريع (5 أسئلة)</button>' +
-      '<button class="btn ghost" data-act="write">تمرين كتابة (5 جمل)</button>' +
-      '<button class="btn ghost" data-act="back-units">رجوع للوحدات</button>' +
+      '<h1 class="title">' + A('خلصت «' + esc(titleOf(u)) + '»', 'You finished ' + esc(titleOf(u))) + '</h1>' +
+      '<p class="sub">' + A(u.items.length + ' جملة. اختبار سريع يسجّل تقدمك أكتر.',
+        pl(u.items.length, 'phrase', 'phrases') + '. A quick quiz moves your progress further.') + '</p>' +
+      '<button class="btn primary" data-act="quiz">' + A('اختبار سريع (5 أسئلة)', 'Quick quiz (5 questions)') + '</button>' +
+      '<button class="btn ghost" data-act="write">' + A('تمرين كتابة (5 جمل)', 'Writing exercise (5 phrases)') + '</button>' +
+      '<button class="btn ghost" data-act="back-units">' + A('رجوع للوحدات', 'Back to units') + '</button>' +
       '</div>';
     view.innerHTML = h;
     setTab('learn');
@@ -564,12 +668,20 @@
 
   /* 3-10 takes the plural in Arabic, everything else the singular */
   function jumalAr(n) { return n + ((n >= 3 && n <= 10) ? ' جمل' : ' جملة'); }
+  /* the same two counts in the language on screen */
+  function jumal(n) { return LANG === 'en' ? pl(n, 'phrase', 'phrases') : jumalAr(n); }
   function daysAr(n) {
     if (n <= 0) return 'النهاردة';
     if (n === 1) return 'بعد يوم';
     if (n === 2) return 'بعد يومين';
     if (n <= 10) return 'بعد ' + n + ' أيام';
     return 'بعد ' + n + ' يوم';
+  }
+  function days(n) {
+    if (LANG !== 'en') return daysAr(n);
+    if (n <= 0) return 'today';
+    if (n === 1) return 'tomorrow';
+    return 'in ' + n + ' days';
   }
   /* due phrases, the most overdue first */
   function orderDue() {
@@ -610,15 +722,18 @@
     if (!queue.length) {
       var nd = nextDueIn();
       var sub;
-      if (learnedCount() === 0) sub = 'لسه ما اتعلمتش جمل. ابدأ درس جديد، وأول ما تخلص أول وحدة الجمل هتبدأ ترجعلك للمراجعة.';
-      else if (nd === null) sub = 'مفيش جمل مستنية دلوقتي. خليك مكمل دروس وهتلاقي حاجة تراجعها.';
-      else sub = 'مفيش جمل مستنية النهاردة. أقرب جملة هترجعلك ' + daysAr(nd) + '.';
+      if (learnedCount() === 0) sub = A('لسه ما اتعلمتش جمل. ابدأ درس جديد، وأول ما تخلص أول وحدة الجمل هتبدأ ترجعلك للمراجعة.',
+        'No phrases learned yet. Start a new lesson: once you finish the first unit, phrases start coming back for review.');
+      else if (nd === null) sub = A('مفيش جمل مستنية دلوقتي. خليك مكمل دروس وهتلاقي حاجة تراجعها.',
+        'Nothing is waiting right now. Keep going with lessons and something will come up to review.');
+      else sub = A('مفيش جمل مستنية النهاردة. أقرب جملة هترجعلك ' + daysAr(nd) + '.',
+        'Nothing is waiting today. The next phrase comes back ' + days(nd) + '.');
       view.innerHTML = '<div class="stage center">' +
         '<div class="big-emoji">' + svg('check') + '</div>' +
-        '<h1 class="title">مفيش مراجعة مستنية</h1>' +
+        '<h1 class="title">' + A('مفيش مراجعة مستنية', 'Nothing to review') + '</h1>' +
         '<p class="sub">' + sub + '</p>' +
-        '<button class="btn primary" data-act="free">مراجعة حرة (خليط)</button>' +
-        '<button class="btn ghost" data-act="go-learn">تعلّم جمل جديدة</button>' +
+        '<button class="btn primary" data-act="free">' + A('مراجعة حرة (خليط)', 'Free review (mixed)') + '</button>' +
+        '<button class="btn ghost" data-act="go-learn">' + A('تعلّم جمل جديدة', 'Learn new phrases') + '</button>' +
         '</div>';
       setTab('review'); return;
     }
@@ -629,22 +744,23 @@
     var dots = '';
     for (var k = 0; k < batchLen; k++) dots += '<i class="' + (k < doneNow ? 'on' : '') + '"></i>';
     var over = overdueCount();
-    var line = 'مستني النهاردة ' + jumalAr(sessionDue) + (over ? ' · منهم ' + over + ' متأخرة' : '');
+    var line = A('مستني النهاردة ' + jumalAr(sessionDue) + (over ? ' · منهم ' + over + ' متأخرة' : ''),
+      'Waiting today: ' + jumal(sessionDue) + (over ? ' · ' + over + ' overdue' : ''));
     var h = '<div class="stage">' +
       '<div class="prog">' + dots + '</div>' +
       '<div class="due-line">' + line + '</div>' +
       '<div class="phrase">' +
-      langBadge(p.lang, 'فاضل ' + queue.length) +
+      langBadge(p.lang, A('فاضل ' + queue.length, queue.length + ' left')) +
       '<div class="target' + long + '">' + esc(p.t) + '</div>' +
       audioRow(p) +
       '<div class="reveal' + (revealed ? '' : ' off') + '" id="reveal">' +
-      '<div class="meaning">' + esc(p.ar) + '</div>' +
-      '<div class="pron">' + esc(p.pr) + '</div>' +
+      '<div class="meaning">' + esc(glossOf(p)) + '</div>' +
+      (pronOf(p) ? '<div class="pron">' + esc(pronOf(p)) + '</div>' : '') +
       '</div>' +
       '</div>' +
       (revealed
-        ? '<div class="row mt"><button class="btn hard" data-act="hard">صعبة</button><button class="btn good" data-act="good">عرفتها</button></div>'
-        : '<button class="btn primary mt" data-act="reveal">ورّيني المعنى</button>') +
+        ? '<div class="row mt"><button class="btn hard" data-act="hard">' + A('صعبة', 'Hard') + '</button><button class="btn good" data-act="good">' + A('عرفتها', 'I knew it') + '</button></div>'
+        : '<button class="btn primary mt" data-act="reveal">' + A('ورّيني المعنى', 'Show me the meaning') + '</button>') +
       '</div>';
     view.innerHTML = h;
     setTab('review');
@@ -656,20 +772,22 @@
     if (left > 0) {
       view.innerHTML = '<div class="stage center">' +
         '<div class="big-emoji">' + svg('check') + '</div>' +
-        '<h1 class="title">خلصت الـ' + batchLen + ' دول</h1>' +
-        '<p class="sub">فاضل ' + jumalAr(left) + ' مستنية النهاردة، منهم اللي لسه متأخرة من أيام فاتت.</p>' +
-        '<button class="btn primary" data-act="more-review">كمّل (' + left + ')</button>' +
-        '<button class="btn ghost" data-act="go-home">بس كده النهاردة</button>' +
+        '<h1 class="title">' + A('خلصت الـ' + batchLen + ' دول', 'You finished those ' + batchLen) + '</h1>' +
+        '<p class="sub">' + A('فاضل ' + jumalAr(left) + ' مستنية النهاردة، منهم اللي لسه متأخرة من أيام فاتت.',
+          jumal(left) + ' still waiting today, some of them overdue from earlier days.') + '</p>' +
+        '<button class="btn primary" data-act="more-review">' + A('كمّل (' + left + ')', 'Keep going (' + left + ')') + '</button>' +
+        '<button class="btn ghost" data-act="go-home">' + A('بس كده النهاردة', "That's enough for today") + '</button>' +
         '</div>';
       setTab('review'); return;
     }
     var nd = nextDueIn();
     view.innerHTML = '<div class="stage center">' +
       '<div class="big-emoji">' + svg('check') + '</div>' +
-      '<h1 class="title">خلصت مراجعة النهاردة</h1>' +
-      '<p class="sub">مفيش جمل مستنية تاني النهاردة.' + (nd === null ? '' : ' أقرب جملة هترجعلك ' + daysAr(nd) + '.') + '</p>' +
-      '<button class="btn ghost" data-act="free">مراجعة حرة (خليط)</button>' +
-      '<button class="btn ghost" data-act="go-home">رجوع للرئيسية</button>' +
+      '<h1 class="title">' + A('خلصت مراجعة النهاردة', "Today's review is done") + '</h1>' +
+      '<p class="sub">' + A('مفيش جمل مستنية تاني النهاردة.' + (nd === null ? '' : ' أقرب جملة هترجعلك ' + daysAr(nd) + '.'),
+        'Nothing else is waiting today.' + (nd === null ? '' : ' The next phrase comes back ' + days(nd) + '.')) + '</p>' +
+      '<button class="btn ghost" data-act="free">' + A('مراجعة حرة (خليط)', 'Free review (mixed)') + '</button>' +
+      '<button class="btn ghost" data-act="go-home">' + A('رجوع للرئيسية', 'Back to home') + '</button>' +
       '</div>';
     setTab('review');
   }
@@ -691,16 +809,19 @@
     var clean = f.unit.items.filter(function (it) { return it.t.indexOf('…') === -1; });
     var pool = shuffle((clean.length >= 3 ? clean : f.unit.items).slice()).slice(0, Math.min(5, f.unit.items.length));
     var qs = pool.map(function (it) {
+      /* the four choices are drawn in the language on screen */
+      var gl = function (x) { return LANG === 'en' ? x.en : x.ar; };
+      var right = gl(it);
       var others = shuffle(ALL.filter(function (p) {
-        return p.lang === f.lang && p.id !== it.id && p.ar && p.ar !== it.ar;
+        return p.lang === f.lang && p.id !== it.id && gl(p) && gl(p) !== right;
       }).slice());
-      var used = {}; used[it.ar] = 1;
+      var used = {}; used[right] = 1;
       var picks = [];
       for (var k = 0; k < others.length && picks.length < 3; k++) {
-        if (!used[others[k].ar]) { used[others[k].ar] = 1; picks.push(others[k].ar); }
+        if (!used[gl(others[k])]) { used[gl(others[k])] = 1; picks.push(gl(others[k])); }
       }
-      var opts = shuffle([it.ar].concat(picks));
-      return { id: it.id, prompt: it.t, a: it.a, opts: opts, right: opts.indexOf(it.ar), picked: -1 };
+      var opts = shuffle([right].concat(picks));
+      return { id: it.id, prompt: it.t, a: it.a, opts: opts, right: opts.indexOf(right), picked: -1 };
     });
     quiz = { lang: f.lang, unit: f.unit, qs: qs, i: 0, score: 0 };
   }
@@ -710,10 +831,10 @@
     if (quiz.i >= quiz.qs.length) {
       view.innerHTML = '<div class="stage center">' +
         '<div class="score">' + quiz.score + '<span>/' + quiz.qs.length + '</span></div>' +
-        '<h1 class="title">' + (quiz.score === quiz.qs.length ? 'كلها صح' : 'شغل كويس') + '</h1>' +
-        '<p class="sub">كل إجابة صح بتقدّم الجملة في المراجعة.</p>' +
-        '<button class="btn primary" data-act="back-units">رجوع للوحدات</button>' +
-        '<button class="btn ghost" data-act="retry-quiz">جرّب تاني</button>' +
+        '<h1 class="title">' + (quiz.score === quiz.qs.length ? A('كلها صح', 'All correct') : A('شغل كويس', 'Good work')) + '</h1>' +
+        '<p class="sub">' + A('كل إجابة صح بتقدّم الجملة في المراجعة.', 'Every correct answer moves that phrase forward in review.') + '</p>' +
+        '<button class="btn primary" data-act="back-units">' + A('رجوع للوحدات', 'Back to units') + '</button>' +
+        '<button class="btn ghost" data-act="retry-quiz">' + A('جرّب تاني', 'Try again') + '</button>' +
         '</div>';
       setTab('learn');
       return;
@@ -723,7 +844,7 @@
     var h = '<div class="stage">' +
       '<div class="prog">' + quiz.qs.map(function (_, i) { return '<i class="' + (i <= quiz.i ? 'on' : '') + '"></i>'; }).join('') + '</div>' +
       '<div class="phrase" style="padding-bottom:6px">' +
-      langBadge(quiz.lang, 'يعني إيه؟') +
+      langBadge(quiz.lang, A('يعني إيه؟', 'What does it mean?')) +
       '<div class="target' + long + '">' + esc(q.prompt) + '</div>' +
       audioRow(q) +
       '</div>' +
@@ -735,7 +856,7 @@
         }
         return '<button class="' + cls + '" data-act="pick" data-i="' + i + '">' + esc(o) + '</button>';
       }).join('') + '</div>' +
-      (q.picked >= 0 ? '<button class="btn primary mt" data-act="qnext">اللي بعده</button>' : '') +
+      (q.picked >= 0 ? '<button class="btn primary mt" data-act="qnext">' + A('اللي بعده', 'Next') + '</button>' : '') +
       '</div>';
     view.innerHTML = h;
     setTab('learn');
@@ -815,22 +936,36 @@
   }
   function feedbackHTML(res, it) {
     if (!res) return '';
-    if (res.kind === 'exact') return '<div class="write-fb ok"><b>صح</b>الجملة مظبوطة.</div>';
-    if (res.kind === 'accent') return '<div class="write-fb ok"><b>صح</b>إجابتك صح. بس شكل الحروف (الأكسنت) مش مظبوط، والصح: <span class="correct-line">' + esc(it.t) + '</span></div>';
+    if (res.kind === 'exact') return '<div class="write-fb ok"><b>' + A('صح', 'Correct') + '</b>' + A('الجملة مظبوطة.', 'The phrase is exact.') + '</div>';
+    if (res.kind === 'accent') return '<div class="write-fb ok"><b>' + A('صح', 'Correct') + '</b>' +
+      A('إجابتك صح. بس شكل الحروف (الأكسنت) مش مظبوط، والصح: ', 'Your answer is right, only the accents are off. The correct spelling: ') +
+      '<span class="correct-line">' + esc(it.t) + '</span></div>';
     if (res.kind === 'ennie') {
       var de = wordDiff(res.typed, it.t);
       var markedE = de.words.map(function (w, i) { return de.mark[i] ? esc(w) : '<mark>' + esc(w) + '</mark>'; }).join(' ');
-      return '<div class="write-fb bad"><b>مش صح</b>ñ حرف تاني مش n، وبيغير معنى الكلمة.' +
+      return '<div class="write-fb bad"><b>' + A('مش صح', 'Not right') + '</b>' +
+        A('ñ حرف تاني مش n، وبيغير معنى الكلمة.', 'ñ is a different letter from n, and it changes the meaning of the word.') +
         '<span class="correct-line">' + markedE + '</span>' +
-        '<span class="you-wrote">انت كتبت: ' + esc(res.typed || '—') + '</span></div>';
+        '<span class="you-wrote">' + A('انت كتبت: ', 'You wrote: ') + esc(res.typed || '—') + '</span></div>';
     }
     var d = res.diff;
     var marked = d.words.map(function (w, i) { return d.mark[i] ? esc(w) : '<mark>' + esc(w) + '</mark>'; }).join(' ');
     var near = res.kind === 'near';
     return '<div class="write-fb ' + (near ? 'near' : 'bad') + '">' +
-      '<b>' + (near ? 'قريب' : 'مش صح') + '</b>' + (near ? 'اللي بالأحمر هو اللي اختلف.' : 'دي الجملة الصح.') +
+      '<b>' + (near ? A('قريب', 'Close') : A('مش صح', 'Not right')) + '</b>' +
+      (near ? A('اللي بالأحمر هو اللي اختلف.', 'The red part is what differs.') : A('دي الجملة الصح.', 'This is the correct phrase.')) +
       '<span class="correct-line">' + marked + '</span>' +
-      '<span class="you-wrote">انت كتبت: ' + esc(res.typed || '—') + '</span></div>';
+      '<span class="you-wrote">' + A('انت كتبت: ', 'You wrote: ') + esc(res.typed || '—') + '</span></div>';
+  }
+
+  /* what the hint shows: the pronunciation guide in Arabic, the first word in English,
+     where the Arabic-script guide is not on screen at all */
+  function writeHint(it, open) {
+    if (LANG === 'en') {
+      if (!open) return 'Stuck? Tap Hint.';
+      return 'Starts with: ' + wordsOf(it.t)[0];
+    }
+    return open ? it.pr : 'لو النطق وقف قدامك، دوس «تلميح»';
   }
 
   function buildWrite(unitId) {
@@ -851,16 +986,16 @@
     var h = '<div class="stage write-stage">' +
       '<div class="prog">' + dots + '</div>' +
       '<div class="phrase">' +
-      langBadge(write.lang, 'اكتب الجملة') +
-      '<div class="meaning w-meaning">' + esc(it.ar) + '</div>' +
-      '<div class="pron">' + (write.hint ? esc(it.pr) : 'لو النطق وقف قدامك، دوس «تلميح»') + '</div>' +
+      langBadge(write.lang, A('اكتب الجملة', 'Write the phrase')) +
+      '<div class="meaning w-meaning">' + esc(glossOf(it)) + '</div>' +
+      '<div class="pron">' + esc(writeHint(it, write.hint)) + '</div>' +
       audioRow(it) +
       '</div>' +
-      '<input class="write-in" id="wIn" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="اكتب الجملة هنا" value="' + esc(write.res ? write.res.typed : (write.typed || '')) + '"' + (write.res ? ' disabled' : '') + '>' +
+      '<input class="write-in" id="wIn" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="' + A('اكتب الجملة هنا', 'Type the phrase here') + '" value="' + esc(write.res ? write.res.typed : (write.typed || '')) + '"' + (write.res ? ' disabled' : '') + '>' +
       feedbackHTML(write.res, it) +
       (write.res
-        ? '<button class="btn primary mt" data-act="w-next">اللي بعده</button>'
-        : '<div class="row mt"><button class="btn ghost" data-act="w-hint">تلميح</button><button class="btn primary" data-act="w-check">صحّح</button></div>') +
+        ? '<button class="btn primary mt" data-act="w-next">' + A('اللي بعده', 'Next') + '</button>'
+        : '<div class="row mt"><button class="btn ghost" data-act="w-hint">' + A('تلميح', 'Hint') + '</button><button class="btn primary" data-act="w-check">' + A('صحّح', 'Check') + '</button></div>') +
       '</div>';
     view.innerHTML = h;
     setTab('learn');
@@ -881,10 +1016,11 @@
     var n = write.items.length, r = write.right;
     var h = '<div class="stage center">' +
       '<div class="big-emoji">' + svg('check') + '</div>' +
-      '<h1 class="title">خلصت التمرين</h1>' +
-      '<p class="sub">كتبت ' + r + ' من ' + n + ' صح. اللي كتبته صح طلع خطوة في المراجعة، واللي غلطت فيه رجع للبداية.</p>' +
-      '<button class="btn primary" data-act="w-again">جرّب تاني</button>' +
-      '<button class="btn ghost" data-act="back-units">رجوع للوحدات</button>' +
+      '<h1 class="title">' + A('خلصت التمرين', 'Exercise finished') + '</h1>' +
+      '<p class="sub">' + A('كتبت ' + r + ' من ' + n + ' صح. اللي كتبته صح طلع خطوة في المراجعة، واللي غلطت فيه رجع للبداية.',
+        'You got ' + r + ' of ' + n + ' right. What you wrote correctly moved a step forward in review, and what you missed went back to the start.') + '</p>' +
+      '<button class="btn primary" data-act="w-again">' + A('جرّب تاني', 'Try again') + '</button>' +
+      '<button class="btn ghost" data-act="back-units">' + A('رجوع للوحدات', 'Back to units') + '</button>' +
       '</div>';
     view.innerHTML = h;
     setTab('learn');
@@ -902,6 +1038,12 @@
   function chalAnswered() { return chal ? chal.items.filter(function (x) { return x.ans !== 0; }).length : 0; }
   function chalRight() { return chal ? chal.items.filter(function (x) { return x.ans === 1; }).length : 0; }
   function chalSummary(r, n) {
+    if (LANG === 'en') {
+      if (r === n) return 'All correct. Those phrases moved a step forward and will come back after a longer gap.';
+      if (r === 0) return 'None of them. They all went back to the start and will come back today in review.';
+      if (n - r === 1) return 'The one you did not know went back to the start and will come back today in review.';
+      return 'The ' + (n - r) + ' you did not know went back to the start and will come back today in review.';
+    }
     if (r === n) return 'كلهم صح. الجمل دي طلعت خطوة في المراجعة، وهترجعلك بعد وقت أطول.';
     if (r === 0) return 'ولا واحدة. كلهم رجعوا للبداية وهيرجعولك النهاردة في المراجعة.';
     if (n - r === 1) return 'الجملة اللي مش عارفها رجعت للبداية وهترجعلك النهاردة في المراجعة.';
@@ -912,21 +1054,23 @@
     if (learnedCount() === 0) {
       view.innerHTML = '<div class="stage center">' +
         '<div class="big-emoji">' + svg('book') + '</div>' +
-        '<h1 class="title">لسه ما اتعلمتش جمل</h1>' +
-        '<p class="sub">التحدي بيجيب خمس جمل من اللي اتعلمتهم. ابدأ درس الأول وارجعله.</p>' +
-        '<button class="btn primary" data-act="go-learn">تعلّم جمل جديدة</button>' +
+        '<h1 class="title">' + A('لسه ما اتعلمتش جمل', 'No phrases learned yet') + '</h1>' +
+        '<p class="sub">' + A('التحدي بيجيب خمس جمل من اللي اتعلمتهم. ابدأ درس الأول وارجعله.',
+          'The challenge picks five phrases you have learned. Start a lesson first and come back.') + '</p>' +
+        '<button class="btn primary" data-act="go-learn">' + A('تعلّم جمل جديدة', 'Learn new phrases') + '</button>' +
         '</div>';
       setTab('home'); return;
     }
     if (!chal) chal = buildChal();
     var total = chal.items.length, answered = chalAnswered(), right = chalRight();
-    var h = '<h1 class="title">تحدي الخمس جمل</h1>' +
-      '<p class="sub">' + total + ' جمل من اللي اتعلمتهم. اسمع الجملة وقول معناها لنفسك، وبعدين دوس.</p>';
+    var h = '<h1 class="title">' + A('تحدي الخمس جمل', 'Five-phrase challenge') + '</h1>' +
+      '<p class="sub">' + A(total + ' جمل من اللي اتعلمتهم. اسمع الجملة وقول معناها لنفسك، وبعدين دوس.',
+        total + ' phrases you have learned. Listen to each one, say the meaning to yourself, then tap.') + '</p>';
     if (answered === total) {
-      h += '<div class="card flat ch-done-card"><b>عرفت ' + right + ' من ' + total + '</b>' +
+      h += '<div class="card flat ch-done-card"><b>' + A('عرفت ' + right + ' من ' + total, 'You knew ' + right + ' of ' + total) + '</b>' +
         '<p>' + chalSummary(right, total) + '</p>' +
-        '<button class="btn primary mt" data-act="ch-done">تمام</button>' +
-        '<button class="btn ghost" data-act="ch-again">جرّب تاني</button></div>';
+        '<button class="btn primary mt" data-act="ch-done">' + A('تمام', 'Done') + '</button>' +
+        '<button class="btn ghost" data-act="ch-again">' + A('جرّب تاني', 'Try again') + '</button></div>';
     }
     chal.items.forEach(function (row) {
       var p = BY_ID[row.id];
@@ -938,8 +1082,8 @@
         audioRow(p, true) +
         '</div>' +
         (row.ans === 0
-          ? '<div class="ch-acts"><button class="btn hard" data-act="ch-hard" data-id="' + esc(p.id) + '">صعبة</button><button class="btn good" data-act="ch-good" data-id="' + esc(p.id) + '">عرفتها</button></div>'
-          : '<div class="ch-state">' + (row.ans === 1 ? '✓ عرفتها' : '✗ صعبة') + ' · ' + esc(p.ar) + '</div>') +
+          ? '<div class="ch-acts"><button class="btn hard" data-act="ch-hard" data-id="' + esc(p.id) + '">' + A('صعبة', 'Hard') + '</button><button class="btn good" data-act="ch-good" data-id="' + esc(p.id) + '">' + A('عرفتها', 'I knew it') + '</button></div>'
+          : '<div class="ch-state">' + (row.ans === 1 ? A('✓ عرفتها', '✓ I knew it') : A('✗ صعبة', '✗ Hard')) + ' · ' + esc(glossOf(p)) + '</div>') +
         '</div>';
     });
     view.innerHTML = h;
@@ -951,27 +1095,29 @@
   function vLibrary() {
     var lib = libList();
     var added = lib.filter(function (p) { return S.lib && S.lib[p.id]; }).length;
-    var h = '<h1 class="title">مكتبة التسجيلات</h1>' +
-      '<p class="sub">' + lib.length + ' جملة زيادة بتسجيلات بشرية. مش جزء من المنهج، فمش بتتحسب في تقدمك ولا في المراجعة، إلا اللي تضيفه بنفسك.</p>' +
-      (added ? '<p class="note">ضفت ' + added + ' جملة من المكتبة للتعلّم.</p>' : '');
+    var h = '<h1 class="title">' + A('مكتبة التسجيلات', 'Recording library') + '</h1>' +
+      '<p class="sub">' + A(lib.length + ' جملة زيادة بتسجيلات بشرية. مش جزء من المنهج، فمش بتتحسب في تقدمك ولا في المراجعة، إلا اللي تضيفه بنفسك.',
+        pl(lib.length, 'extra phrase', 'extra phrases') + ' with human recordings. They are not part of the course, so they do not count toward your progress or your review unless you add them yourself.') + '</p>' +
+      (added ? '<p class="note">' + A('ضفت ' + added + ' جملة من المكتبة للتعلّم.',
+        'You added ' + pl(added, 'phrase', 'phrases') + ' from the library to your learning.') + '</p>' : '');
     LANGS.forEach(function (lang) {
       var rows = lib.filter(function (p) { return p.lang === lang; });
       if (!rows.length) return;
-      h += '<div class="sec-h">' + esc(langName(lang)) + ' · ' + rows.length + ' جملة</div>';
+      h += '<div class="sec-h">' + esc(langNameT(lang)) + ' · ' + A(rows.length + ' جملة', pl(rows.length, 'phrase', 'phrases')) + '</div>';
       rows.forEach(function (p) {
         var on = !!(S.lib && S.lib[p.id]);
         h += '<div class="lib-row">' +
           '<div class="lib-t">' + esc(p.t) + '</div>' +
-          '<div class="note">' + esc(p.ar) + '</div>' +
+          '<div class="note">' + esc(glossOf(p)) + '</div>' +
           '<div class="lib-act">' +
           audioRow(p, true) +
           (on
-            ? '<span class="lib-on">في التعلّم ✓ <button class="lib-off" data-act="lib-del" data-id="' + esc(p.id) + '">شيله</button></span>'
-            : '<button class="btn small" data-act="lib-add" data-id="' + esc(p.id) + '">ضيفه للتعلّم</button>') +
+            ? '<span class="lib-on">' + A('في التعلّم ✓ ', 'In your learning ✓ ') + '<button class="lib-off" data-act="lib-del" data-id="' + esc(p.id) + '">' + A('شيله', 'Remove') + '</button></span>'
+            : '<button class="btn small" data-act="lib-add" data-id="' + esc(p.id) + '">' + A('ضيفه للتعلّم', 'Add to learning') + '</button>') +
           '</div></div>';
       });
     });
-    h += '<button class="btn ghost mt" data-act="sources">رجوع للمصادر</button>';
+    h += '<button class="btn ghost mt" data-act="sources">' + A('رجوع للمصادر', 'Back to sources') + '</button>';
     view.innerHTML = h;
     setTab('me');
   }
@@ -985,45 +1131,51 @@
     var libN = libList().length;
     var libAdded = libList().filter(function (p) { return S.lib && S.lib[p.id]; }).length;
     var sub = storageOk
-      ? 'كل حاجة محفوظة على تليفونك، حتى لو قفلت التطبيق.'
-      : 'المتصفح رافض يخزّن التقدم (مساحة مقفولة أو الذاكرة مليانة). التطبيق شغّال، بس اللي هتعمله هيضيع لو قفلته.';
-    var h = '<h1 class="title">تقدّمي</h1><p class="sub">' + sub + '</p>' +
+      ? A('كل حاجة محفوظة على تليفونك، حتى لو قفلت التطبيق.', 'Everything is saved on your phone, even if you close the app.')
+      : A('المتصفح رافض يخزّن التقدم (مساحة مقفولة أو الذاكرة مليانة). التطبيق شغّال، بس اللي هتعمله هيضيع لو قفلته.',
+        'The browser is refusing to store your progress (storage locked or memory full). The app works, but what you do will be lost if you close it.');
+    var h = '<h1 class="title">' + A('تقدّمي', 'Progress') + '</h1><p class="sub">' + sub + '</p>' +
       '<div class="stats">' +
-      '<div class="stat"><b>' + started + '</b><span>بدأت تعلمها</span></div>' +
-      '<div class="stat"><b>' + mastered + '</b><span>متقنة</span></div>' +
-      '<div class="stat"><b>' + due + '</b><span>مستنية المراجعة</span></div>' +
-      '<div class="stat"><b>' + (S.streak.n || 0) + '</b><span>يوم ورا يوم</span></div>' +
+      '<div class="stat"><b>' + started + '</b><span>' + A('بدأت تعلمها', 'Started') + '</span></div>' +
+      '<div class="stat"><b>' + mastered + '</b><span>' + A('متقنة', 'Mastered') + '</span></div>' +
+      '<div class="stat"><b>' + due + '</b><span>' + A('مستنية المراجعة', 'Waiting for review') + '</span></div>' +
+      '<div class="stat"><b>' + (S.streak.n || 0) + '</b><span>' + A('يوم ورا يوم', 'Day streak') + '</span></div>' +
       '</div>' +
-      '<p class="note stat-note">«متقنة» يعني وصلت لمراجعة الـ30 يوم وإجابتها صح. المراجعة المستنية حاجة تانية، بتتحسب لوحدها.</p>';
+      '<p class="note stat-note">' + A('«متقنة» يعني وصلت لمراجعة الـ30 يوم وإجابتها صح. المراجعة المستنية حاجة تانية، بتتحسب لوحدها.',
+        '"Mastered" means the phrase reached the 30-day review and you answered it correctly. Waiting for review is a different number, counted on its own.') + '</p>';
 
     LANGS.forEach(function (lang) {
       var seen = langSeen(lang), tot = langTotal(lang);
       h += '<div class="card flat"><div class="lc-top" style="margin-bottom:10px">' +
-        '<b>' + esc(langName(lang)) + '</b><span class="note">' + pct(seen, tot) + '% · ' + seen + '/' + tot + '</span></div>' +
+        '<b>' + esc(langNameT(lang)) + '</b><span class="note">' + pct(seen, tot) + '% · ' + seen + '/' + tot + '</span></div>' +
         '<div class="bar ' + lang + '" style="margin-top:0"><i style="width:' + pct(seen, tot) + '%"></i></div></div>';
     });
 
-    h += '<div class="card flat"><div class="lc-top" style="margin-bottom:6px"><b>المحتوى</b><span class="note">' + (courseN + libN) + ' جملة</span></div>' +
-      '<p class="note">المنهج ' + courseN + ' جملة · المكتبة ' + libN + ' جملة' + (libAdded ? '، منها ' + libAdded + ' ضفتها للتعلّم' : '') + '.</p>' +
-      '<button class="btn ghost small mt" data-act="library">مكتبة التسجيلات</button></div>';
+    h += '<div class="card flat"><div class="lc-top" style="margin-bottom:6px"><b>' + A('المحتوى', 'Content') + '</b><span class="note">' + A((courseN + libN) + ' جملة', pl(courseN + libN, 'phrase', 'phrases')) + '</span></div>' +
+      '<p class="note">' + A('المنهج ' + courseN + ' جملة · المكتبة ' + libN + ' جملة' + (libAdded ? '، منها ' + libAdded + ' ضفتها للتعلّم' : '') + '.',
+        'Course: ' + courseN + ' · Library: ' + libN + (libAdded ? ', of which you added ' + libAdded + ' to your learning' : '') + '.') + '</p>' +
+      '<button class="btn ghost small mt" data-act="library">' + A('مكتبة التسجيلات', 'Recording library') + '</button></div>';
 
-    h += '<div class="card flat"><h2>الصوت من غير نت</h2>' +
-      '<p>أي جملة بتسمعها بتتخزن على تليفونك لوحدها. وتقدر تنزّل الباقي مرة واحدة عشان كله يشتغل من غير نت.</p>' +
-      '<button class="btn mt" id="dlAudio" data-act="dl-audio">حمّل باقي الأصوات (' + audioTotal() + ')</button>' +
-      '<div class="note mt" id="dlNote">بنجهّز العدد…</div>' +
+    h += '<div class="card flat"><h2>' + A('الصوت من غير نت', 'Audio offline') + '</h2>' +
+      '<p>' + A('أي جملة بتسمعها بتتخزن على تليفونك لوحدها. وتقدر تنزّل الباقي مرة واحدة عشان كله يشتغل من غير نت.',
+        'Every phrase you listen to is saved on your phone by itself. You can also download the rest in one go so it all works without a connection.') + '</p>' +
+      '<button class="btn mt" id="dlAudio" data-act="dl-audio">' + A('حمّل باقي الأصوات (' + audioTotal() + ')', 'Download the rest of the audio (' + audioTotal() + ')') + '</button>' +
+      '<div class="note mt" id="dlNote">' + A('بنجهّز العدد…', 'Counting what is saved…') + '</div>' +
       '</div>';
 
     h += appSectionHTML();
 
-    h += '<div class="card flat"><h2>المصادر</h2>' +
-      '<p>الصوت البشري من Lingua Libre على Wikimedia Commons (CC0 و CC BY و CC BY-SA). الصوت المولّد جاي من نسخة كلّمني، متولّد بـ Microsoft Edge TTS. النصوص من نسخة كلّمني.</p>' +
-      '<button class="btn ghost small mt" data-act="sources">التفاصيل كاملة</button></div>';
+    h += '<div class="card flat"><h2>' + A('المصادر', 'Sources') + '</h2>' +
+      '<p>' + A('الصوت البشري من Lingua Libre على Wikimedia Commons (CC0 و CC BY و CC BY-SA). الصوت المولّد جاي من نسخة كلّمني، متولّد بـ Microsoft Edge TTS. النصوص من نسخة كلّمني.',
+        'The human audio comes from Lingua Libre on Wikimedia Commons (CC0, CC BY and CC BY-SA). The generated audio comes from the Kallimni edition, made with Microsoft Edge TTS. The texts come from the Kallimni edition.') + '</p>' +
+      '<button class="btn ghost small mt" data-act="sources">' + A('التفاصيل كاملة', 'Full details') + '</button></div>';
 
     if (!storageOk) {
-      h += '<div class="card flat warn"><b>التقدم مش بيتحفظ على الجهاز ده</b>' +
-        '<p>المتصفح بيرفض التخزين، أو الذاكرة مليانة. كل حاجة تانية شغالة، بس التقدم هيضيع أول ما تقفل التطبيق. جرّب تفتح الموقع من غير وضع التصفح المتخفي، أو فضّي مساحة على التليفون.</p></div>';
+      h += '<div class="card flat warn"><b>' + A('التقدم مش بيتحفظ على الجهاز ده', 'Progress is not saved on this device') + '</b>' +
+        '<p>' + A('المتصفح بيرفض التخزين، أو الذاكرة مليانة. كل حاجة تانية شغالة، بس التقدم هيضيع أول ما تقفل التطبيق. جرّب تفتح الموقع من غير وضع التصفح المتخفي، أو فضّي مساحة على التليفون.',
+          'The browser is refusing storage, or memory is full. Everything else works, but your progress will be lost as soon as you close the app. Try opening the site outside private browsing, or free up space on your phone.') + '</p></div>';
     }
-    h += '<button class="btn ghost" data-act="reset">امسح التقدم وابدأ من الأول</button>';
+    h += '<button class="btn ghost" data-act="reset">' + A('امسح التقدم وابدأ من الأول', 'Erase progress and start over') + '</button>';
     view.innerHTML = h;
     setTab('me');
     refreshAudioNote();
@@ -1039,28 +1191,34 @@
       }).join('');
   }
   function vSources() {
-    var h = '<h1 class="title">المصادر والتراخيص</h1>' +
-      '<div class="card flat"><h2>مكتبة التسجيلات</h2>' +
-      '<p>' + libList().length + ' جملة بشرية زيادة، مش جزء من المنهج. اسمعها براحتك، وضيف اللي يعجبك للتعلّم فيدخل المراجعة.</p>' +
-      '<button class="btn ghost small mt" data-act="library">افتح المكتبة (' + libList().length + ')</button></div>' +
+    var h = '<h1 class="title">' + A('المصادر والتراخيص', 'Sources and licences') + '</h1>' +
+      '<div class="card flat"><h2>' + A('مكتبة التسجيلات', 'Recording library') + '</h2>' +
+      '<p>' + A(libList().length + ' جملة بشرية زيادة، مش جزء من المنهج. اسمعها براحتك، وضيف اللي يعجبك للتعلّم فيدخل المراجعة.',
+        libList().length + ' extra phrases with human recordings, not part of the course. Listen to them freely, and add any you like to your learning and they join the review.') + '</p>' +
+      '<button class="btn ghost small mt" data-act="library">' + A('افتح المكتبة (' + libList().length + ')', 'Open the library (' + libList().length + ')') + '</button></div>' +
       '<div class="card flat src">' +
-      '<h3>تسجيلات بشرية</h3>' +
-      '<p>من مشروع Lingua Libre على Wikimedia Commons: 100 ملف، ملف لكل جملة. منها 52 ملف CC0 (ملكية عامة)، و46 ملف CC BY-SA 4.0، و2 ملف CC BY 4.0. الـ48 دول لازم يتذكر صاحب التسجيل وترخيصه، والأسماء وعناوين الملفات كلها تحت.</p>' +
-      '<p class="note">التسجيلات دي كلمة كلمة في الغالب، فبعض الجمل الطويلة بيشتغل معاها تسجيل الكلمة الأساسية بس، ومكتوب جنبها «تسجيل بشري للكلمة». التسجيلات المحوّلة mp3 بتفضل تحت نفس ترخيص الأصل، والملفات اللي ترخيصها CC BY-SA 4.0 بتفضل CC BY-SA 4.0.</p>' +
-      '<details class="credits" open><summary>أصحاب التسجيلات اللي لازم يتذكروا (' + BY_COUNT + ')</summary><ul>' +
+      '<h3>' + A('تسجيلات بشرية', 'Human recordings') + '</h3>' +
+      '<p>' + A('من مشروع Lingua Libre على Wikimedia Commons: 100 ملف، ملف لكل جملة. منها 52 ملف CC0 (ملكية عامة)، و46 ملف CC BY-SA 4.0، و2 ملف CC BY 4.0. الـ48 دول لازم يتذكر صاحب التسجيل وترخيصه، والأسماء وعناوين الملفات كلها تحت.',
+        'From the Lingua Libre project on Wikimedia Commons: 100 files, one per phrase. 52 of them are CC0 (public domain), 46 are CC BY-SA 4.0, and 2 are CC BY 4.0. Those 48 require the recordist and licence to be credited, and the names and file titles are all below.') + '</p>' +
+      '<p class="note">' + A('التسجيلات دي كلمة كلمة في الغالب، فبعض الجمل الطويلة بيشتغل معاها تسجيل الكلمة الأساسية بس، ومكتوب جنبها «تسجيل بشري للكلمة». التسجيلات المحوّلة mp3 بتفضل تحت نفس ترخيص الأصل، والملفات اللي ترخيصها CC BY-SA 4.0 بتفضل CC BY-SA 4.0.',
+        'These recordings are mostly word by word, so for some long phrases only the key word has a recording, marked «human recording of the word». Recordings converted to mp3 stay under the same licence as the original, and files under CC BY-SA 4.0 stay CC BY-SA 4.0.') + '</p>' +
+      '<details class="credits" open><summary>' + A('أصحاب التسجيلات اللي لازم يتذكروا (' + BY_COUNT + ')', 'Recordists who must be credited (' + BY_COUNT + ')') + '</summary><ul>' +
       creditsHTML(false) +
       '</ul></details>' +
-      '<details class="credits"><summary>تسجيلات CC0 — ملكية عامة (' + CC0_COUNT + ')</summary><ul>' +
+      '<details class="credits"><summary>' + A('تسجيلات CC0 — ملكية عامة (' + CC0_COUNT + ')', 'CC0 recordings, public domain (' + CC0_COUNT + ')') + '</summary><ul>' +
       creditsHTML(true) +
       '</ul></details>' +
-      '<h3>صوت مولّد</h3>' +
-      '<p>436 ملف، ملف لكل جملة، من نسخة كلّمني (اللي بناها Freebuff). الأصوات دي مولّدة آليًا بـ Microsoft Edge TTS، مش تسجيلات لمتحدثين حقيقيين. التسجيلات البشرية في التطبيق هي الـ100 اللي مذكورة فوق.</p>' +
-      '<h3>النصوص</h3>' +
-      '<p>الجمل والترجمة العربية من نسخة كلّمني. شرح النطق في أول كل وحدة من نسخة Muse. النص الصومالي لسه ما راجعهوش ناطق أصلي.</p>' +
-      '<h3>الشرح</h3>' +
-      '<p>الترجمة والنطق التقريبي بالحروف العربية مكتوبين باللهجة المصرية.</p>' +
+      '<h3>' + A('صوت مولّد', 'Generated audio') + '</h3>' +
+      '<p>' + A('436 ملف، ملف لكل جملة، من نسخة كلّمني (اللي بناها Freebuff). الأصوات دي مولّدة آليًا بـ Microsoft Edge TTS، مش تسجيلات لمتحدثين حقيقيين. التسجيلات البشرية في التطبيق هي الـ100 اللي مذكورة فوق.',
+        '436 files, one per phrase, from the Kallimni edition (built by Freebuff). These voices are generated by Microsoft Edge TTS, not recordings of real speakers. The human recordings in the app are the 100 listed above.') + '</p>' +
+      '<h3>' + A('النصوص', 'The texts') + '</h3>' +
+      '<p>' + A('الجمل والترجمة العربية من نسخة كلّمني. شرح النطق في أول كل وحدة من نسخة Muse. النص الصومالي لسه ما راجعهوش ناطق أصلي.',
+        'The phrases and the Arabic glosses come from the Kallimni edition. The pronunciation notes at the start of each unit come from the Muse edition. The Somali text has not been checked by a native speaker yet.') + '</p>' +
+      '<h3>' + A('الشرح', 'The explanations') + '</h3>' +
+      '<p>' + A('الترجمة والنطق التقريبي بالحروف العربية مكتوبين باللهجة المصرية.',
+        'The Arabic glosses and the Arabic-script pronunciation guides are written in Egyptian Arabic.') + '</p>' +
       '</div>' +
-      '<button class="btn ghost" data-act="back">رجوع</button>';
+      '<button class="btn ghost" data-act="back">' + A('رجوع', 'Back') + '</button>';
     view.innerHTML = h;
     setTab('me');
   }
@@ -1148,6 +1306,11 @@
       return;
     }
 
+    if (act === 'lang') {
+      var want = el.getAttribute('data-lang');
+      if (want !== LANG) { setLang(want); }
+      return;
+    }
     if (act === 'start') {
       if (dueList().length) navigate('#review');
       else {
@@ -1206,7 +1369,7 @@
       var winp = document.getElementById('wIn');
       if (!winp) return;
       write.typed = winp.value;
-      if (!String(winp.value).trim()) { toast('اكتب الجملة الأول'); return; }
+      if (!String(winp.value).trim()) { toast(A('اكتب الجملة الأول', 'Write the phrase first')); return; }
       var wit = write.items[write.i];
       var wres = checkWrite(winp.value, wit.t);
       write.res = wres;
@@ -1252,7 +1415,7 @@
       /* joining the course puts it in the review queue from today */
       if (!S.p[lid]) S.p[lid] = { b: 0, d: todayNum(), s: 0, l: todayNum() };
       save();
-      toast('بقى في التعلّم');
+      toast(A('بقى في التعلّم', 'Added to your learning'));
       vLibrary();
       return;
     }
@@ -1267,12 +1430,12 @@
       if (isStandalone()) { refreshAppSection(); refreshHomeInstall(); return; }
       if (!installEvt) { showInstallSteps(); return; }
       var ev = installEvt;
-      setAppMsg('بنجهّز التثبيت…');
+      setAppMsg(A('بنجهّز التثبيت…', 'Getting the install ready…'));
       ev.prompt();
       ev.userChoice.then(function (res) {
         installEvt = null;
         if (res && res.outcome === 'accepted') { setAppMsg(''); showInstalledCard(); }
-        else setAppMsg('التثبيت ما اتعملش. تقدر تجربه تاني من قايمة المتصفح.');
+        else setAppMsg(A('التثبيت ما اتعملش. تقدر تجربه تاني من قايمة المتصفح.', 'The install did not go through. You can try again from the browser menu.'));
         refreshAppSection();
         refreshHomeInstall();
       }).catch(function () {
@@ -1295,10 +1458,10 @@
     if (act === 'check-update') { checkUpdate(); return; }
     if (act === 'share') { shareApp(); return; }
     if (act === 'reset') {
-      if (confirm('متأكد؟ هتمسح كل التقدم والمراجعة.')) {
+      if (confirm(A('متأكد؟ هتمسح كل التقدم والمراجعة.', 'Are you sure? This erases all your progress and review.'))) {
         localStorage.removeItem(KEY); localStorage.removeItem('lisan.audio');
         S = load(); queue = null; curReview = null; lesson = null; quiz = null; write = null; chal = null;
-        toast('مسحنا كل حاجة'); route();
+        toast(A('مسحنا كل حاجة', 'Everything is erased')); route();
       }
       return;
     }
@@ -1319,11 +1482,12 @@
       var btn = document.getElementById('dlAudio');
       var total = audioTotal();
       if (n === null) {
-        if (note) note.textContent = 'المتصفح مش بيقولنا عدد الملفات المتخزنة، بس اللي بتسمعه بيتخزن.';
+        if (note) note.textContent = A('المتصفح مش بيقولنا عدد الملفات المتخزنة، بس اللي بتسمعه بيتخزن.',
+          'The browser will not tell us how many files are stored, but whatever you listen to is saved.');
         return;
       }
-      if (note) note.textContent = 'متخزن على الجهاز: ' + n + ' من ' + total;
-      if (btn) btn.textContent = (n >= total) ? 'الأصوات كلها محمّلة' : 'حمّل باقي الأصوات (' + (total - n) + ')';
+      if (note) note.textContent = A('متخزن على الجهاز: ' + n + ' من ' + total, 'Saved on this device: ' + n + ' of ' + total);
+      if (btn) btn.textContent = (n >= total) ? A('الأصوات كلها محمّلة', 'All the audio is downloaded') : A('حمّل باقي الأصوات (' + (total - n) + ')', 'Download the rest (' + (total - n) + ')');
     });
   }
   function downloadAudio() {
@@ -1338,14 +1502,16 @@
       try { localStorage.setItem('lisan.audio', String(done)); } catch (e) {}
       if (btn) {
         btn.disabled = false;
-        btn.textContent = (failed === 0) ? 'الأصوات كلها محمّلة' : 'كمّل التنزيل (' + failed + ' فاضل)';
+        btn.textContent = (failed === 0) ? A('الأصوات كلها محمّلة', 'All the audio is downloaded') : A('كمّل التنزيل (' + failed + ' فاضل)', 'Continue the download (' + failed + ' left)');
       }
-      if (failed) toast('اتحمّل ' + done + ' من ' + total + '، و' + failed + ' فشلوا. جرّب تاني.');
-      else toast('كل الأصوات بقت على تليفونك');
+      if (failed) toast(A('اتحمّل ' + done + ' من ' + total + '، و' + failed + ' فشلوا. جرّب تاني.',
+        'Downloaded ' + done + ' of ' + total + ', and ' + failed + ' failed. Try again.'));
+      else toast(A('كل الأصوات بقت على تليفونك', 'All the audio is on your phone now'));
       refreshAudioNote();
     }
     function tick() {
-      if (note) note.textContent = 'اتحمّل ' + done + ' من ' + total + (failed ? ' · فشل ' + failed : '');
+      if (note) note.textContent = A('اتحمّل ' + done + ' من ' + total + (failed ? ' · فشل ' + failed : ''),
+        'Downloaded ' + done + ' of ' + total + (failed ? ' · ' + failed + ' failed' : ''));
       if (done + failed < total) return;
       finish();
     }
@@ -1363,7 +1529,8 @@
           navigator.serviceWorker.removeEventListener('message', onMsg);
           done = Math.min(done, total);
           failed = Math.max(failed, total - done);
-          if (note) note.textContent = 'اتحمّل ' + done + ' من ' + total + (failed ? ' · فشل ' + failed : '');
+          if (note) note.textContent = A('اتحمّل ' + done + ' من ' + total + (failed ? ' · فشل ' + failed : ''),
+            'Downloaded ' + done + ' of ' + total + (failed ? ' · ' + failed + ' failed' : ''));
           finish();
           return;
         }
@@ -1445,8 +1612,9 @@
   try {
     if (localStorage.getItem('lisan.updated') === '1') {
       localStorage.removeItem('lisan.updated');
-      appMsg = 'التطبيق اتحدّث لآخر نسخة' + CHECK;
+      appMsg = A('التطبيق اتحدّث لآخر نسخة', 'The app updated to the latest version') + CHECK;
     }
   } catch (e) {}
+  applyDir();
   route();
 })();
